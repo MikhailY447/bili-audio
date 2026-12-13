@@ -40,6 +40,12 @@ bili-audio BV1saCezhEDj -o ./music # output directory
 A BV id, an av number, or a full URL all work. Higher bitrate needs your own
 cookies: `--cookies cookies.txt`.
 
+## Support the author
+
+Free, open source, no ads, no data collection. If this saved you some time you
+can [buy the author a coffee](.github/SPONSOR.md) (WeChat / Alipay QR codes,
+any amount) — it changes nothing about the features.
+
 ## Study and compliance
 
 > For **personal study, offline listening and backup** only.
