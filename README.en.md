@@ -31,7 +31,7 @@ audio, mp4 for the whole video (saved to a **B站视频** folder by default).
 ## Command line (optional)
 
 ```bash
-pip install "git+https://github.com/LaniusYu447/bili-audio.git"
+pip install "git+https://github.com/MikhailY447/bili-audio.git"
 
 bili-audio BV1saCezhEDj            # m4a by default, no re-encode
 bili-audio BV1saCezhEDj -f mp3     # transcode to mp3

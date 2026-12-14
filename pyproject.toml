@@ -36,8 +36,8 @@ bili-audio = "bili_audio.cli:main"
 bili-audio-gui = "bili_audio.gui:main"
 
 [project.urls]
-Homepage = "https://github.com/LaniusYu447/bili-audio"
-Issues = "https://github.com/LaniusYu447/bili-audio/issues"
+Homepage = "https://github.com/MikhailY447/bili-audio"
+Issues = "https://github.com/MikhailY447/bili-audio/issues"
 
 [tool.hatch.version]
 path = "bili_audio/__init__.py"

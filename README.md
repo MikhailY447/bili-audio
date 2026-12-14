@@ -4,7 +4,7 @@
 
 ## 安装（Windows）
 
-1. 打开 [Releases](https://github.com/LaniusYu447/bili-audio/releases) 页面，下载最新的 `bili-audio-windows-setup.zip`；
+1. 打开 [Releases](https://github.com/MikhailY447/bili-audio/releases) 页面，下载最新的 `bili-audio-windows-setup.zip`；
 2. 解压到一个文件夹，双击里面的 **安装.bat**；
 3. 装完之后，**桌面上会出现这个图标**：
 
@@ -42,7 +42,7 @@
 如果你习惯敲命令，装好后可以直接用：
 
 ```bash
-pip install "git+https://github.com/LaniusYu447/bili-audio.git"
+pip install "git+https://github.com/MikhailY447/bili-audio.git"
 
 bili-audio BV1saCezhEDj           # 默认 m4a，保持原始音质不重编码
 bili-audio BV1saCezhEDj -f mp3    # 转成 mp3

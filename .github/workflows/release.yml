@@ -9,7 +9,7 @@ name: release
 #   - manual run
 #
 # Users can then install straight from the release asset:
-#   pip install https://github.com/LaniusYu447/bili-audio/releases/download/v0.1.0/bili_audio-0.1.0-py3-none-any.whl
+#   pip install https://github.com/MikhailY447/bili-audio/releases/download/v0.1.0/bili_audio-0.1.0-py3-none-any.whl
 on:
   release:
     types: [published]

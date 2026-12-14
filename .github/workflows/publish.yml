@@ -9,7 +9,7 @@ name: publish
 # under `on:` to publish automatically with every release.
 #
 # Requires Trusted Publishing on PyPI for this repository:
-#   owner: LaniusYu447   repository: bili-audio
+#   owner: MikhailY447   repository: bili-audio
 #   workflow: publish.yml   environment: pypi
 #
 # This workflow is independent from release.yml: if PyPI is never configured,
