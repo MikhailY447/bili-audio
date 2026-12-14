@@ -86,3 +86,31 @@ def test_window_download_flow(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None
     assert "完成" in app.status.cget("text")
     assert app.open_folder.winfo_manager() == "pack"
     root.destroy()
+
+
+def test_video_format_switches_hint_and_default_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    tkinter = pytest.importorskip("tkinter")
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display available")
+
+    app = gui.App(root)
+    assert "mp4" in app.format.cget("values")
+
+    app.format.set("mp4")
+    app._on_format()
+    assert app.out_dir == gui.VIDEO_OUT
+    assert "视频" in app.hint.cget("text")
+    assert app.folder.cget("text") == "桌面\\B站视频"
+
+    # A folder the user picked by hand must not be swapped for mp3 again.
+    app.out_dir = tmp_path
+    app._picked_folder = True
+    app.format.set("mp3")
+    app._on_format()
+    assert app.out_dir == tmp_path
+    assert "mp3" in app.hint.cget("text")
+    root.destroy()

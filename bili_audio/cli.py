@@ -84,12 +84,13 @@ class Pretty:
         s = self.style
         write = self.stream.write
         write(f"\n  {s('bili-audio', 'bold', 'cyan')} {s(__version__, 'gray')}\n")
-        write(f"  {s('把 B 站视频里的声音存成本地音频', 'gray')}\n\n")
+        write(f"  {s('把 B 站视频里的声音或整段视频存到本地', 'gray')}\n\n")
         write(f"  {s('用法', 'bold')}\n")
         write("    bili-audio <链接或 BV 号> [选项]\n\n")
         write(f"  {s('例子', 'bold')}\n")
         write(f"    bili-audio BV1saCezhEDj              {s('默认 m4a，不重编码', 'gray')}\n")
         write(f"    bili-audio BV1saCezhEDj -f mp3       {s('转成 mp3', 'gray')}\n")
+        write(f"    bili-audio BV1saCezhEDj -f mp4       {s('存整段视频', 'gray')}\n")
         write(f"    bili-audio BV1saCezhEDj -o D:\\音乐    {s('存到指定文件夹', 'gray')}\n\n")
         write(f"  {s('全部选项：bili-audio --help', 'gray')}\n\n")
 
@@ -126,7 +127,7 @@ class Pretty:
         if status == "finished" and not self.download_done:
             self.download_done = True
             self._end_line()
-            self.stream.write(f"  {self.style('·', 'gray')} 下载完成，正在处理音频…\n")
+            self.stream.write(f"  {self.style('·', 'gray')} 下载完成，正在处理…\n")
 
     def _progress(self, info: dict) -> None:
         total = info.get("total_bytes") or info.get("total_bytes_estimate") or 0
@@ -181,6 +182,7 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
         "示例:\n"
         "  bili-audio BV1saCezhEDj            默认 m4a，不重新编码\n"
         "  bili-audio BV1saCezhEDj -f mp3     转成 mp3\n"
+        "  bili-audio BV1saCezhEDj -f mp4     存整段视频\n"
         "  bili-audio BV1saCezhEDj -o D:\\音乐  存到指定文件夹\n"
         "  bili-audio BV1saCezhEDj --dry-run  只看信息，不下载\n"
     )
@@ -190,7 +192,7 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bili-audio",
         add_help=False,
-        description="把 B 站视频的音轨保存成本地音频文件（ffmpeg 已内置）。",
+        description="把 B 站视频的音轨或整段视频保存成本地文件（ffmpeg 已内置）。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=epilog,
     )
@@ -213,7 +215,7 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
         "--format",
         default="m4a",
         choices=FORMATS,
-        help="m4a 保持原始音频不重编码（默认），其他格式由 ffmpeg 转码。",
+        help="m4a 保持原始音频不重编码（默认）；mp3/opus/wav 转码；mp4 存整段视频。",
     )
     common.add_argument("--dry-run", action="store_true", help="只读取信息，不下载。")
     common.add_argument("--cookies", help="浏览器导出的 cookies.txt，用于高码率。")

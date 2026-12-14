@@ -95,6 +95,29 @@ def test_download_options_wire_ffmpeg_and_postprocessors(
     assert options["postprocessors"][0]["preferredquality"] == "320"
 
 
+def test_mp4_keeps_the_video_and_skips_audio_extraction(
+    fake, tmp_path: pathlib.Path
+) -> None:
+    core.extract("BV1xx411c7mD", tmp_path, "mp4")
+
+    options = fake.last_options
+    assert options["format"].startswith("bv*")
+    assert options["merge_output_format"] == "mp4"
+    codes = [pp["key"] for pp in options["postprocessors"]]
+    assert "FFmpegExtractAudio" not in codes
+    assert codes == ["FFmpegMetadata"]
+    # Still needs ffmpeg, to merge the DASH streams into one file.
+    assert pathlib.Path(options["ffmpeg_location"]) == pathlib.Path(
+        "C:/fake/ffmpeg/ffmpeg.exe"
+    )
+
+
+def test_formats_include_mp4(fake) -> None:
+    assert "mp4" in core.FORMATS
+    assert "mp4" in core.VIDEO_FORMATS
+    assert "mp3" not in core.VIDEO_FORMATS
+
+
 def test_hook_is_wired_into_yt_dlp_options(
     fake, tmp_path: pathlib.Path
 ) -> None:

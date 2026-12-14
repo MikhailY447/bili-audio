@@ -1,7 +1,7 @@
 # bili-audio
 
-Save the **audio** of a Bilibili video as a local file (mp3 / m4a). No login, no
-separate ffmpeg install.
+Save the **audio** of a Bilibili video (mp3 / m4a), or the **whole video** as an
+mp4. No login, no separate ffmpeg install.
 
 ## How to use (three steps)
 
@@ -14,7 +14,8 @@ separate ffmpeg install.
 3. Press the blue **下载** button and wait 10–30 seconds; then click **打开文件夹**
    and the mp3 is in the **B站音频** folder on your desktop.
 
-The window can change two things: **保存到** (folder) and **格式** (mp3 / m4a).
+The window can change two things: **保存到** (folder) and **格式** — mp3 / m4a for
+audio, mp4 for the whole video (saved to a **B站视频** folder by default).
 
 ## Troubleshooting
 
@@ -34,6 +35,7 @@ pip install "git+https://github.com/LaniusYu447/bili-audio.git"
 
 bili-audio BV1saCezhEDj            # m4a by default, no re-encode
 bili-audio BV1saCezhEDj -f mp3     # transcode to mp3
+bili-audio BV1saCezhEDj -f mp4     # keep the whole video
 bili-audio BV1saCezhEDj -o ./music # output directory
 ```
 

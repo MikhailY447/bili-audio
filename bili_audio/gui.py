@@ -29,6 +29,7 @@ from .style import human_bytes, human_duration, human_speed
 APP_ID = "LaniusYu447.bili-audio"
 TITLE = "下载 B 站音频"
 DEFAULT_OUT = pathlib.Path.home() / "Desktop" / "B站音频"
+VIDEO_OUT = pathlib.Path.home() / "Desktop" / "B站视频"
 
 # Sizes are written in 96-dpi pixels and scaled by the display, so the window
 # looks the same on a 100% and a 150% screen.
@@ -118,6 +119,7 @@ class App:
         self.events: queue.Queue = queue.Queue()
         self.running = False
         self.out_dir = DEFAULT_OUT
+        self._picked_folder = False
         self.result: Extraction | None = None
         self._indeterminate = False
         self._title: str | None = None
@@ -153,13 +155,14 @@ class App:
         wrap.pack(fill="both", expand=True, padx=28, pady=(24, 18))
 
         tk.Label(wrap, text=TITLE, bg=BG, fg=INK, font=FONT_TITLE).pack(anchor="w")
-        tk.Label(
+        self.hint = tk.Label(
             wrap,
             text="粘贴 B 站视频链接，声音存成 mp3",
             bg=BG,
             fg=MUTED,
             font=FONT_SUB,
-        ).pack(anchor="w", pady=(4, 0))
+        )
+        self.hint.pack(anchor="w", pady=(4, 0))
 
         tk.Label(wrap, text="视频链接", bg=BG, fg=INK, font=FONT_BOLD).pack(
             anchor="w", pady=(22, 8)
@@ -202,9 +205,10 @@ class App:
         self._refresh_folder()
 
         self.format = ttk.Combobox(
-            options, values=["mp3", "m4a"], width=5, state="readonly", font=FONT_LABEL
+            options, values=["mp3", "m4a", "mp4"], width=5, state="readonly", font=FONT_LABEL
         )
         self.format.set("mp3")
+        self.format.bind("<<ComboboxSelected>>", self._on_format)
         self.format.pack(side="right")
         tk.Label(options, text="格式", bg=BG, fg=MUTED, font=FONT_LABEL).pack(
             side="right", padx=(0, 8)
@@ -316,16 +320,30 @@ class App:
         return "break"
 
     def _refresh_folder(self) -> None:
-        shown = (
-            "桌面\\B站音频" if self.out_dir == DEFAULT_OUT else _ellipsis(str(self.out_dir), 46)
-        )
+        names = {DEFAULT_OUT: "桌面\\B站音频", VIDEO_OUT: "桌面\\B站视频"}
+        shown = names.get(self.out_dir) or _ellipsis(str(self.out_dir), 46)
         self.folder.configure(text=shown)
 
     def _pick_folder(self) -> None:
         chosen = filedialog.askdirectory(parent=self.root, title="选择保存位置")
         if chosen:
             self.out_dir = pathlib.Path(chosen)
+            self._picked_folder = True
             self._refresh_folder()
+
+    def _on_format(self, _event=None) -> None:
+        if not self._picked_folder:
+            self.out_dir = VIDEO_OUT if self.format.get() == "mp4" else DEFAULT_OUT
+            self._refresh_folder()
+        self._refresh_hint()
+
+    def _refresh_hint(self) -> None:
+        text = {
+            "mp3": "粘贴 B 站视频链接，声音存成 mp3",
+            "m4a": "粘贴 B 站视频链接，声音存成 m4a（原始音质）",
+            "mp4": "粘贴 B 站视频链接，整段视频存成 mp4",
+        }.get(self.format.get(), "粘贴 B 站视频链接")
+        self.hint.configure(text=text)
 
     def _open_file(self) -> None:
         if self.result and self.result.file.exists():
@@ -411,7 +429,8 @@ class App:
         if info.get("postprocessor"):
             if status == "started":
                 self._finish_bar()
-                self._say(f"下载完成，正在转成 {self._fmt}…")
+                action = "合并音视频" if self._fmt == "mp4" else f"转成 {self._fmt}"
+                self._say(f"下载完成，正在{action}…")
             return
 
         if status == "downloading":
@@ -425,7 +444,7 @@ class App:
             return
 
         if status == "finished":
-            self._say("下载完成，正在处理音频…")
+            self._say("下载完成，正在处理…")
 
     def _determinate(self) -> None:
         if self._indeterminate:

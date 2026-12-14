@@ -21,6 +21,21 @@ def test_dry_run_prints_title(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cli.main(["BV1xx411c7mD", "--dry-run"]) == 0
 
 
+def test_mp4_format_is_passed_through(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    seen: dict = {}
+    produced = tmp_path / "video.mp4"
+    produced.write_bytes(b"1234")
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object) -> Extraction:
+        seen.update(url=url, out=out, fmt=fmt)
+        return Extraction(file=produced, title="t", duration=5.0)
+
+    monkeypatch.setattr(cli, "extract", fake_extract)
+
+    assert cli.main(["BV1xx411c7mD", "-f", "mp4", "--json"]) == 0
+    assert seen["fmt"] == "mp4"
+
+
 def test_json_success(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
     file = tmp_path / "a.m4a"
     file.write_bytes(b"12345")

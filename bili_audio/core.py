@@ -1,7 +1,8 @@
 """The whole download engine: two public functions, no printing, no exit codes.
 
-``probe`` reads metadata, ``extract`` downloads one audio track. Both raise
-:class:`~bili_audio.errors.ExtractError` with a stable ``code``.
+``probe`` reads metadata, ``extract`` downloads one audio track or the whole
+video. Both raise :class:`~bili_audio.errors.ExtractError` with a stable
+``code``.
 
 Nothing here is Bilibili-specific on purpose: the URL is handed to yt-dlp as
 is, so other sites keep working without code changes. Bilibili is simply the
@@ -20,7 +21,8 @@ from imageio_ffmpeg import get_ffmpeg_exe
 
 from .errors import ExtractError, classify
 
-FORMATS: tuple[str, ...] = ("m4a", "mp3", "opus", "wav")
+FORMATS: tuple[str, ...] = ("m4a", "mp3", "opus", "wav", "mp4")
+VIDEO_FORMATS = frozenset({"mp4"})
 DEFAULT_NAMING = "%(title)s [%(id)s]"
 
 _RATE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kKmMgG]?)\s*$")
@@ -127,20 +129,28 @@ def _download_options(
     options = dict(common)
     options.update(
         {
-            "format": "bestaudio/best",
             "paths": {"home": str(out)},
             "ffmpeg_location": _ffmpeg_location(),
-            "postprocessors": [
-                {
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": fmt,
-                    # Ignored for m4a: that path remuxes the original AAC stream.
-                    "preferredquality": "0" if fmt != "mp3" else "320",
-                },
-                {"key": "FFmpegMetadata", "add_metadata": True},
-            ],
         }
     )
+    if fmt in VIDEO_FORMATS:
+        # Keep the picture: best video + best audio, muxed into one mp4.
+        # `bv*+ba` is what yt-dlp uses for a full video; preferring mp4/m4a
+        # first avoids needless transcoding of the DASH streams Bilibili serves.
+        options["format"] = "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b"
+        options["merge_output_format"] = "mp4"
+        options["postprocessors"] = [{"key": "FFmpegMetadata", "add_metadata": True}]
+    else:
+        options["format"] = "bestaudio/best"
+        options["postprocessors"] = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": fmt,
+                # Ignored for m4a: that path remuxes the original AAC stream.
+                "preferredquality": "0" if fmt != "mp3" else "320",
+            },
+            {"key": "FFmpegMetadata", "add_metadata": True},
+        ]
     if limit_rate:
         options["ratelimit"] = limit_rate
     if rate_limit:
@@ -207,12 +217,13 @@ def extract(
     safe_names: bool = False,
     hook: Callable[[dict], None] | None = None,
 ) -> Extraction:
-    """Download one audio track and return where it landed.
+    """Download one audio track (or the whole video for ``fmt="mp4"``).
 
-    ``fmt="m4a"`` keeps the original AAC stream (no re-encode); other formats
-    are transcoded by ffmpeg. ``skip_existing`` costs one extra metadata
-    request but leaves an already-downloaded file untouched. ``hook`` receives
-    yt-dlp progress and post-processor dictionaries; it must not raise.
+    ``fmt="m4a"`` keeps the original AAC stream (no re-encode); other audio
+    formats are transcoded by ffmpeg; ``mp4`` keeps picture and sound.
+    ``skip_existing`` costs one extra metadata request but leaves an
+    already-downloaded file untouched. ``hook`` receives yt-dlp progress and
+    post-processor dictionaries; it must not raise.
     """
     if fmt not in FORMATS:
         raise ExtractError(

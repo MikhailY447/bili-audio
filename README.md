@@ -1,6 +1,6 @@
 # bili-audio
 
-把 B 站视频里的**声音**单独存成一个音频文件（mp3 / m4a）。
+把 B 站视频里的**声音**单独存成音频文件（mp3 / m4a），也可以把**整段视频**存成 mp4。
 
 ## 安装（Windows）
 
@@ -23,7 +23,8 @@
 
 3. 点「下载」。
 
-窗口里还能改两件事：**保存到** 换个文件夹，**格式** 在 mp3 和 m4a 之间切换。
+窗口里还能改两件事：**保存到** 换个文件夹，**格式** 选 mp3 / m4a（只存声音）或 mp4（存整段视频，
+默认存到桌面「B站视频」）。
 
 ## 常见问题
 
@@ -45,6 +46,7 @@ pip install "git+https://github.com/LaniusYu447/bili-audio.git"
 
 bili-audio BV1saCezhEDj           # 默认 m4a，保持原始音质不重编码
 bili-audio BV1saCezhEDj -f mp3    # 转成 mp3
+bili-audio BV1saCezhEDj -f mp4    # 整段视频存成 mp4
 bili-audio BV1saCezhEDj -o D:\音乐 # 指定保存目录
 ```
 
@@ -53,11 +55,11 @@ BV 号、av 号、完整链接都可以直接粘。想要更高码率需要提�
 命令行版本跑起来是这样：
 
 ```
-  bili-audio 0.5.1
+  bili-audio 0.6.0
 
   · 我剪了个指甲，我家猫以为我的爪子被咬掉了
   [█████████████░░░]  87%  1.8 MB/s  ETA 4s
-  · 下载完成，正在处理音频…
+  · 下载完成，正在处理…
   ✔ 已保存 D:\音乐\我剪了个指甲… [BV1saCezhEDj].mp3
     2.7 MB · 1:10
 ```
