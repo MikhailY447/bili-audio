@@ -64,7 +64,7 @@ if ($tk -and (Test-Path $pythonw)) {
     $run = @(
         '@echo off',
         'setlocal',
-        'title 下载 B 站音频',
+        'title B站视频/音频提取',
         'echo.',
         'echo   先复制 B 站视频链接, 再双击本文件.',
         'echo.',
@@ -75,10 +75,10 @@ if ($tk -and (Test-Path $pythonw)) {
         '  pause',
         '  exit /b 1',
         ')',
-        'set "OUT=%USERPROFILE%\Desktop\B站音频"',
+        'set "OUT=%USERPROFILE%\Desktop\B站音频、视频"',
         'if not exist "%OUT%" md "%OUT%"',
         'echo.',
-        'echo   正在下载到桌面「B站音频」文件夹...',
+        'echo   正在下载到桌面「B站音频、视频」文件夹...',
         'echo.',
         'python -m bili_audio "%URL%" -o "%OUT%" -f mp3',
         'if errorlevel 1 (',
@@ -86,7 +86,7 @@ if ($tk -and (Test-Path $pythonw)) {
         '  echo   [失败] 看上面的提示',
         ') else (',
         '  echo.',
-        '  echo   [完成] 文件在桌面「B站音频」文件夹里',
+        '  echo   [完成] 文件在桌面「B站音频、视频」文件夹里',
         '  start "" "%OUT%"',
         ')',
         'echo.',
@@ -102,19 +102,21 @@ if ($tk -and (Test-Path $pythonw)) {
 
 # 6. 桌面图标
 $desktop = [Environment]::GetFolderPath('Desktop')
-$lnk = Join-Path $desktop '下载B站音频.lnk'
+# 快捷方式文件名不能带「/」，桌面上改用「、」。
+Remove-Item (Join-Path $desktop '下载B站音频.lnk') -ErrorAction SilentlyContinue
+$lnk = Join-Path $desktop 'B站视频、音频提取.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($lnk)
 $shortcut.TargetPath = $target
 $shortcut.Arguments = $arguments
 $shortcut.WorkingDirectory = $tool
 $shortcut.IconLocation = (Join-Path $tool 'icon.ico') + ',0'
-$shortcut.Description = '把 B 站视频的声音存成 mp3'
+$shortcut.Description = '提取 B 站视频的声音或整段视频'
 $shortcut.Save()
 
 Write-Host ""
 Write-Host "  安装完成。" -ForegroundColor Green
-Write-Host "  桌面上多了一个「下载B站音频」图标。"
+Write-Host "  桌面上多了一个「B站视频、音频提取」图标。"
 Write-Host "  用法：在 B 站复制视频链接，双击图标，链接会自动填好，点「下载」就行。"
 Write-Host ""
 Read-Host "  按回车关闭"

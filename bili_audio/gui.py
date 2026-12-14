@@ -26,10 +26,10 @@ from .core import Extraction, extract
 from .errors import ExtractError
 from .style import human_bytes, human_duration, human_speed
 
-APP_ID = "LaniusYu447.bili-audio"
-TITLE = "下载 B 站音频"
-DEFAULT_OUT = pathlib.Path.home() / "Desktop" / "B站音频"
-VIDEO_OUT = pathlib.Path.home() / "Desktop" / "B站视频"
+APP_ID = "bili-video-audio"
+TITLE = "B站视频/音频提取"
+# Windows 文件名不允许 «/»，桌面上用一个文件夹装音频和视频。
+DEFAULT_OUT = pathlib.Path.home() / "Desktop" / "B站音频、视频"
 
 # Sizes are written in 96-dpi pixels and scaled by the display, so the window
 # looks the same on a 100% and a 150% screen.
@@ -119,7 +119,6 @@ class App:
         self.events: queue.Queue = queue.Queue()
         self.running = False
         self.out_dir = DEFAULT_OUT
-        self._picked_folder = False
         self.result: Extraction | None = None
         self._indeterminate = False
         self._title: str | None = None
@@ -320,21 +319,20 @@ class App:
         return "break"
 
     def _refresh_folder(self) -> None:
-        names = {DEFAULT_OUT: "桌面\\B站音频", VIDEO_OUT: "桌面\\B站视频"}
-        shown = names.get(self.out_dir) or _ellipsis(str(self.out_dir), 46)
+        shown = (
+            "桌面\\B站音频、视频"
+            if self.out_dir == DEFAULT_OUT
+            else _ellipsis(str(self.out_dir), 46)
+        )
         self.folder.configure(text=shown)
 
     def _pick_folder(self) -> None:
         chosen = filedialog.askdirectory(parent=self.root, title="选择保存位置")
         if chosen:
             self.out_dir = pathlib.Path(chosen)
-            self._picked_folder = True
             self._refresh_folder()
 
     def _on_format(self, _event=None) -> None:
-        if not self._picked_folder:
-            self.out_dir = VIDEO_OUT if self.format.get() == "mp4" else DEFAULT_OUT
-            self._refresh_folder()
         self._refresh_hint()
 
     def _refresh_hint(self) -> None:

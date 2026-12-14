@@ -6,16 +6,16 @@ mp4. No login, no separate ffmpeg install.
 ## How to use (three steps)
 
 1. Open the video on Bilibili, press `Ctrl + L` then `Ctrl + C` to copy the URL;
-2. Double-click **下载B站音频** on the desktop — this small window opens with the
+2. Double-click **B站视频、音频提取** on the desktop — this small window opens with the
    link already filled in:
 
    ![the window](assets/window.png)
 
 3. Press the blue **下载** button and wait 10–30 seconds; then click **打开文件夹**
-   and the mp3 is in the **B站音频** folder on your desktop.
+   and the file is in the **B站音频、视频** folder on your desktop.
 
 The window can change two things: **保存到** (folder) and **格式** — mp3 / m4a for
-audio, mp4 for the whole video (saved to a **B站视频** folder by default).
+audio, mp4 for the whole video. Everything goes to **B站音频、视频** by default.
 
 ## Troubleshooting
 
