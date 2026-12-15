@@ -137,17 +137,22 @@ class App:
     # -- construction ---------------------------------------------------
 
     def _set_icon(self, root: tk.Tk) -> None:
-        # `iconphoto` is the one that reaches the taskbar on Windows; keep a
-        # PNG for it and the multi-size .ico for the title bar.
+        # On Windows only `iconbitmap(<file>)` sets the icon of *this* window
+        # (title bar + taskbar). The `default=` variant only covers windows
+        # created later, and `iconphoto` is a no-op on a fresh Tk 9 window, so
+        # both of those left the Tk feather showing.
+        ico = _asset("icon.ico")
+        if ico is not None and os.name == "nt":
+            with contextlib.suppress(tk.TclError):
+                root.iconbitmap(str(ico))
+            with contextlib.suppress(tk.TclError):
+                root.iconbitmap(default=str(ico))
+            return
         png = _asset("icon-256.png")
         if png is not None:
             with contextlib.suppress(tk.TclError):
                 self._window_icon = tk.PhotoImage(file=str(png))
                 root.iconphoto(True, self._window_icon)
-        ico = _asset("icon.ico")
-        if ico is not None:
-            with contextlib.suppress(tk.TclError):
-                root.iconbitmap(default=str(ico))
 
     def _build(self) -> None:
         wrap = tk.Frame(self.root, bg=BG)

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
+### Fixed
+
+- Windows 窗口左上角和任务栏又显示成 Tk / Python 默认图标了。原因是 Tk 9 新窗口会忽略
+  `iconphoto` 和 `iconbitmap(default=...)`；现在直接 `iconbitmap(<文件>)` 给当前窗口设图标。
+
 ## [0.7.0] - 2026-12-14
 
 ### Changed

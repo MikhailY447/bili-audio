@@ -110,3 +110,26 @@ def test_video_format_switches_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     app._on_format()
     assert "mp3" in app.hint.cget("text")
     root.destroy()
+
+
+def test_window_icon_is_attached_on_windows() -> None:
+    """Tk 9 ignores iconphoto / iconbitmap(default=...) on a fresh window."""
+    import ctypes
+    import sys
+
+    if sys.platform != "win32":
+        pytest.skip("Windows-only check")
+    tkinter = pytest.importorskip("tkinter")
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display available")
+
+    gui.App(root)
+    root.update()
+    hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+    big = ctypes.windll.user32.SendMessageW(hwnd, 0x7F, 1, 0)  # WM_GETICON, ICON_BIG
+    small = ctypes.windll.user32.SendMessageW(hwnd, 0x7F, 0, 0)  # ICON_SMALL
+    root.destroy()
+
+    assert big and small
