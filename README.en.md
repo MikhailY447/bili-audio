@@ -14,8 +14,13 @@ mp4. No login, no separate ffmpeg install.
 3. Press the blue **下载** button and wait 10–30 seconds; then click **打开文件夹**
    and the file is in the **B站音频、视频** folder on your desktop.
 
-The window can change two things: **保存到** (folder) and **格式** — mp3 / m4a for
-audio, mp4 for the whole video. Everything goes to **B站音频、视频** by default.
+The window can change three things: **保存到** (folder), **格式** (mp3 / m4a for
+audio, mp4 for the whole video) and **账号** — your own logged-in Bilibili account
+(Edge / Chrome / Firefox, or a cookies.txt). Everything goes to **B站音频、视频**
+by default.
+
+Members-only videos and purchased courses: sign in on Bilibili in your browser,
+then pick that browser in 账号. Only content your account can already watch.
 
 ## Troubleshooting
 
@@ -23,7 +28,7 @@ audio, mp4 for the whole video. Everything goes to **B站音频、视频** by de
 |---|---|
 | the link box is empty | copy a Bilibili link first, then `Ctrl + V` in the box |
 | "这个视频放不出来" | deleted, geo-restricted, or not visible |
-| "这个视频要登录才能听" | members-only or private, see `--cookies` below |
+| "这个视频要登录或购买" | sign in at Bilibili in the browser, pick it in 账号 (close Chrome/Edge first) |
 | "请求太快被 B 站限流了" | rate limited, wait a few minutes |
 | "网络连不上" | check the network and press 下载 again |
 | nothing happens on double-click | Python was probably uninstalled — run the setup again |
@@ -39,8 +44,8 @@ bili-audio BV1saCezhEDj -f mp4     # keep the whole video
 bili-audio BV1saCezhEDj -o ./music # output directory
 ```
 
-A BV id, an av number, or a full URL all work. Higher bitrate needs your own
-cookies: `--cookies cookies.txt`.
+A BV id, an av number, or a full URL all work. For login-only content use
+`--cookies-from-browser edge`, or `--cookies cookies.txt`.
 
 ## Support the author
 
@@ -52,7 +57,8 @@ any amount) — it changes nothing about the features.
 
 > For **personal study, offline listening and backup** only.
 >
-> - No bypass of paid content, members-only videos, geo-restriction or any DRM;
+> - No bypass of payments, geo-restriction or any DRM; downloading what your own
+>   account can already watch is supported;
 > - No hosting or redistribution of media, no bundled accounts or cookies;
 > - Respect Bilibili's terms of service and copyright law; the downloaded
 >   material belongs to its original author, get permission before reuse;

@@ -20,6 +20,8 @@ _RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "premium",
             "subscription",
             "only available to",
+            "purchase",
+            "could not copy chrome cookie",
             "大会员",
             "需要登录",
         ),

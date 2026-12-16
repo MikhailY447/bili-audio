@@ -118,6 +118,24 @@ def test_formats_include_mp4(fake) -> None:
     assert "mp3" not in core.VIDEO_FORMATS
 
 
+def test_parse_browser() -> None:
+    assert core.parse_browser("edge") == ("edge",)
+    assert core.parse_browser("edge:Profile 1") == ("edge", "Profile 1")
+    assert core.parse_browser(("firefox",)) == ("firefox",)
+    assert core.parse_browser(None) is None
+    assert core.parse_browser("") is None
+
+
+def test_cookies_from_browser_reaches_yt_dlp(fake, tmp_path: pathlib.Path) -> None:
+    core.extract("BV1xx411c7mD", tmp_path, cookies_from_browser="edge")
+    assert fake.last_options["cookiesfrombrowser"] == ("edge",)
+
+
+def test_probe_accepts_cookies_from_browser(fake) -> None:
+    core.probe("BV1xx411c7mD", cookies_from_browser="chrome")
+    assert fake.last_options["cookiesfrombrowser"] == ("chrome",)
+
+
 def test_hook_is_wired_into_yt_dlp_options(
     fake, tmp_path: pathlib.Path
 ) -> None:

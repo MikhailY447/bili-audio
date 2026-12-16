@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import json
 import os
 import pathlib
 import queue
@@ -33,7 +34,7 @@ DEFAULT_OUT = pathlib.Path.home() / "Desktop" / "B站音频、视频"
 
 # Sizes are written in 96-dpi pixels and scaled by the display, so the window
 # looks the same on a 100% and a 150% screen.
-WIDTH = 720
+WIDTH = 620
 MIN_WIDTH = 560
 
 ACCENT = "#FB7299"  # Bilibili pink
@@ -54,6 +55,8 @@ FONT_BOLD = ("Microsoft YaHei UI", 10, "bold")
 FONT_INPUT = ("Microsoft YaHei UI", 11)
 FONT_BUTTON = ("Microsoft YaHei UI", 11, "bold")
 
+ACCOUNTS = ["不登录", "Edge", "Chrome", "Firefox", "cookies.txt"]
+
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 _ID_RE = re.compile(r"(?<![\w-])(BV[0-9A-Za-z]{10}|av\d+)(?![\w-])", re.IGNORECASE)
 # A pasted sentence has no spaces around punctuation: "看这个 https://…，笑死".
@@ -64,7 +67,7 @@ HINTS = {
     "bad-format": "格式不支持，换一个格式再试。",
     "bad-input": "这个链接看不懂，回 B 站重新复制一次。",
     "unavailable": "这个视频放不出来：可能已删除、有地区限制，或者稿件不可见。",
-    "auth-required": "这个视频要登录才能听（大会员或私密视频）。",
+    "auth-required": "这个视频要登录或购买。先用右上角「账号」选浏览器登录。",
     "rate-limited": "请求太快被 B 站限流了，等几分钟再试。",
     "network": "网络连不上，检查一下网络再点一次。",
     "missing-output": "下载完了却没找到文件，换个保存位置试试。",
@@ -98,6 +101,25 @@ def _ellipsis(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _settings_path() -> pathlib.Path:
+    base = os.environ.get("APPDATA") or str(pathlib.Path.home())
+    return pathlib.Path(base) / "bili-audio" / "settings.json"
+
+
+def _read_settings() -> dict:
+    try:
+        return json.loads(_settings_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _write_settings(data: dict) -> None:
+    with contextlib.suppress(OSError):
+        path = _settings_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 def _asset(name: str) -> pathlib.Path | None:
     path = pathlib.Path(__file__).with_name("assets") / name
     return path if path.exists() else None
@@ -123,6 +145,9 @@ class App:
         self._indeterminate = False
         self._title: str | None = None
         self._fmt = "mp3"
+        self._settings = _read_settings()
+        self._cookies_file = self._settings.get("cookies") or None
+        self._account_prev = "不登录"
 
         root.title(TITLE)
         root.configure(bg=BG)
@@ -213,6 +238,23 @@ class App:
         )
         self.format.set("mp3")
         self.format.bind("<<ComboboxSelected>>", self._on_format)
+        self.account = ttk.Combobox(
+            options, values=ACCOUNTS, width=10, state="readonly", font=FONT_LABEL
+        )
+        saved = str(self._settings.get("account") or "不登录")
+        missing_cookie_file = not (
+            self._cookies_file and pathlib.Path(self._cookies_file).exists()
+        )
+        if saved == "cookies.txt" and missing_cookie_file:
+            saved = "不登录"
+        self.account.set(saved if saved in ACCOUNTS else "不登录")
+        self._account_prev = self.account.get()
+        self.account.bind("<<ComboboxSelected>>", self._on_account)
+        # Packed right-to-left: account, format.
+        self.account.pack(side="right")
+        tk.Label(options, text="账号", bg=BG, fg=MUTED, font=FONT_LABEL).pack(
+            side="right", padx=(18, 8)
+        )
         self.format.pack(side="right")
         tk.Label(options, text="格式", bg=BG, fg=MUTED, font=FONT_LABEL).pack(
             side="right", padx=(0, 8)
@@ -340,6 +382,29 @@ class App:
     def _on_format(self, _event=None) -> None:
         self._refresh_hint()
 
+    def _on_account(self, _event=None) -> None:
+        value = self.account.get()
+        if value == "cookies.txt":
+            chosen = filedialog.askopenfilename(
+                parent=self.root,
+                title="选择 cookies.txt",
+                filetypes=[("cookies.txt", "*.txt"), ("所有文件", "*.*")],
+            )
+            if not chosen:
+                self.account.set(self._account_prev)
+                return
+            self._cookies_file = chosen
+        self._account_prev = value
+        _write_settings({"account": value, "cookies": self._cookies_file or ""})
+
+    def _account_kwargs(self) -> dict:
+        value = self.account.get()
+        if value in ("Edge", "Chrome", "Firefox"):
+            return {"cookies_from_browser": value.lower()}
+        if value == "cookies.txt" and self._cookies_file:
+            return {"cookies": self._cookies_file}
+        return {}
+
     def _refresh_hint(self) -> None:
         text = {
             "mp3": "粘贴 B 站视频链接，声音存成 mp3",
@@ -392,14 +457,15 @@ class App:
         self._indeterminate = True
         self._say("正在解析链接…")
 
-        threading.Thread(target=self._work, args=(url, self._fmt), daemon=True).start()
+        extra = self._account_kwargs()
+        threading.Thread(target=self._work, args=(url, self._fmt, extra), daemon=True).start()
 
-    def _work(self, url: str, fmt: str) -> None:
+    def _work(self, url: str, fmt: str, extra: dict) -> None:
         def hook(info: dict) -> None:
             self.events.put(("hook", info))
 
         try:
-            result = extract(url, self.out_dir, fmt, hook=hook)
+            result = extract(url, self.out_dir, fmt, hook=hook, **extra)
         except ExtractError as exc:
             self.events.put(("failed", exc))
         except Exception as exc:  # noqa: BLE001 - a window must not die on a surprise

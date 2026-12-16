@@ -133,3 +133,31 @@ def test_window_icon_is_attached_on_windows() -> None:
     root.destroy()
 
     assert big and small
+
+
+def test_account_choices_map_to_cookie_options() -> None:
+    tkinter = pytest.importorskip("tkinter")
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display available")
+
+    app = gui.App(root)
+    assert list(app.account.cget("values")) == [
+        "不登录",
+        "Edge",
+        "Chrome",
+        "Firefox",
+        "cookies.txt",
+    ]
+
+    app.account.set("Edge")
+    assert app._account_kwargs() == {"cookies_from_browser": "edge"}
+    app.account.set("Chrome")
+    assert app._account_kwargs() == {"cookies_from_browser": "chrome"}
+    app.account.set("cookies.txt")
+    app._cookies_file = "C:/tmp/cookies.txt"
+    assert app._account_kwargs() == {"cookies": "C:/tmp/cookies.txt"}
+    app.account.set("不登录")
+    assert app._account_kwargs() == {}
+    root.destroy()

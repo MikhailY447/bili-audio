@@ -89,9 +89,21 @@ def _ffmpeg_location() -> str:
     return get_ffmpeg_exe()
 
 
+def parse_browser(value: str | tuple[str, ...] | None) -> tuple[str, ...] | None:
+    """``"edge"`` / ``"edge:Profile 1"`` -> the tuple yt-dlp wants."""
+    if not value:
+        return None
+    if isinstance(value, tuple):
+        parts = tuple(str(part) for part in value if part)
+    else:
+        parts = tuple(part.strip() for part in str(value).split(":", 1) if part.strip())
+    return parts or None
+
+
 def _common_options(
     *,
     cookies: str | None,
+    cookies_from_browser: str | tuple[str, ...] | None,
     naming: str,
     safe_names: bool,
 ) -> dict:
@@ -107,7 +119,12 @@ def _common_options(
         "http_headers": {"Referer": "https://www.bilibili.com/"},
         "outtmpl": {"default": f"{naming}.%(ext)s"},
     }
-    if cookies:
+    browser = parse_browser(cookies_from_browser)
+    if browser:
+        # Uses the browser's own logged-in Bilibili session; the user must be
+        # able to watch the video in that browser already.
+        options["cookiesfrombrowser"] = browser
+    elif cookies:
         options["cookiefile"] = cookies
     if safe_names:
         # Windows rules only: strip illegal characters and reserved names but
@@ -172,7 +189,12 @@ def _info_of(info: dict | None) -> dict:
     return info
 
 
-def probe(url: str, *, cookies: str | None = None) -> dict:
+def probe(
+    url: str,
+    *,
+    cookies: str | None = None,
+    cookies_from_browser: str | tuple[str, ...] | None = None,
+) -> dict:
     """Read metadata without downloading anything."""
     url = normalize_url(url)
     options = {
@@ -183,7 +205,10 @@ def probe(url: str, *, cookies: str | None = None) -> dict:
         "socket_timeout": 30,
         "http_headers": {"Referer": "https://www.bilibili.com/"},
     }
-    if cookies:
+    browser = parse_browser(cookies_from_browser)
+    if browser:
+        options["cookiesfrombrowser"] = browser
+    elif cookies:
         options["cookiefile"] = cookies
     try:
         with _open(options) as ydl:
@@ -210,6 +235,7 @@ def extract(
     fmt: str = "m4a",
     *,
     cookies: str | None = None,
+    cookies_from_browser: str | tuple[str, ...] | None = None,
     naming: str = DEFAULT_NAMING,
     limit_rate: int | str | None = None,
     rate_limit: bool = True,
@@ -235,7 +261,12 @@ def extract(
     out = pathlib.Path(out_dir).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    common = _common_options(cookies=cookies, naming=naming, safe_names=safe_names)
+    common = _common_options(
+        cookies=cookies,
+        cookies_from_browser=cookies_from_browser,
+        naming=naming,
+        safe_names=safe_names,
+    )
     options = _download_options(
         out, fmt, common, limit_rate=rate, rate_limit=rate_limit, hook=hook
     )

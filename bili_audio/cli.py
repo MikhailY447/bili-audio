@@ -47,7 +47,7 @@ HINTS = {
     "bad-format": "格式不支持",
     "bad-input": "链接或参数不对",
     "unavailable": "视频不可用（已删除、地区限制或稿件不可见）",
-    "auth-required": "需要登录（大会员或私密视频），可用 --cookies cookies.txt",
+    "auth-required": "需要登录或购买，可用 --cookies-from-browser edge 或 --cookies cookies.txt",
     "rate-limited": "请求太快被限流，等几分钟再试",
     "network": "网络问题，重试即可",
     "missing-output": "下载完成但找不到文件，检查目录权限",
@@ -219,6 +219,11 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
     )
     common.add_argument("--dry-run", action="store_true", help="只读取信息，不下载。")
     common.add_argument("--cookies", help="浏览器导出的 cookies.txt，用于高码率。")
+    common.add_argument(
+        "--cookies-from-browser",
+        metavar="浏览器",
+        help="直接读浏览器里已登录的 B 站账号：edge / chrome / firefox。",
+    )
 
     # Everything below is real functionality kept out of the default help so the
     # tool reads as one command with a few flags. `bili-audio --all` lists them,
@@ -300,6 +305,7 @@ def _run(args: argparse.Namespace, hook=None) -> Extraction:
         args.out,
         args.format,
         cookies=args.cookies,
+        cookies_from_browser=args.cookies_from_browser,
         naming=args.naming,
         limit_rate=args.limit_rate,
         rate_limit=not args.no_rate_limit,
@@ -311,7 +317,9 @@ def _run(args: argparse.Namespace, hook=None) -> Extraction:
 
 def _dry_run(args: argparse.Namespace) -> int:
     try:
-        info = probe(args.url, cookies=args.cookies)
+        info = probe(
+            args.url, cookies=args.cookies, cookies_from_browser=args.cookies_from_browser
+        )
     except ExtractError as exc:
         return _fail(args, exc)
     if args.json:

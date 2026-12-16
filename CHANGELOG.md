@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
+### Added
+
+- 用自己的 B 站账号下载：窗口右上角新增「账号」（不登录 / Edge / Chrome / Firefox / cookies.txt），
+  会记住上次的选择。浏览器里登录过 B 站，就能下载大会员、已购课程等本来就有权限看的内容。
+- 命令行新增 `--cookies-from-browser edge|chrome|firefox`（可写 `edge:Profile 1` 指定配置）。
+
+### Changed
+
+- 窗口默认宽度从 720 收窄到 620。
+- 错误归类补上「需要购买课程」和「读不到 Chrome / Edge 的 cookie 库」两种情况。
+
 ## [0.7.1] - 2026-12-15
 
 ### Fixed

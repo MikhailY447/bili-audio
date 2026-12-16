@@ -15,7 +15,7 @@ def test_dry_run_prints_title(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         cli,
         "probe",
-        lambda url, cookies=None: {"title": "测试视频", "duration": 61.5},
+        lambda url, **kwargs: {"title": "测试视频", "duration": 61.5},
     )
 
     assert cli.main(["BV1xx411c7mD", "--dry-run"]) == 0
@@ -34,6 +34,36 @@ def test_mp4_format_is_passed_through(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
     assert cli.main(["BV1xx411c7mD", "-f", "mp4", "--json"]) == 0
     assert seen["fmt"] == "mp4"
+
+
+def test_cookies_from_browser_reaches_extract(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: dict = {}
+    produced = tmp_path / "a.mp3"
+    produced.write_bytes(b"1234")
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object) -> Extraction:
+        seen.update(kwargs)
+        return Extraction(file=produced)
+
+    monkeypatch.setattr(cli, "extract", fake_extract)
+
+    assert cli.main(["BV1xx411c7mD", "--cookies-from-browser", "edge", "-q"]) == 0
+    assert seen["cookies_from_browser"] == "edge"
+
+
+def test_cookies_from_browser_reaches_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict = {}
+
+    def fake_probe(url: str, **kwargs: object) -> dict:
+        seen.update(kwargs)
+        return {"title": "测试视频", "duration": 61.5}
+
+    monkeypatch.setattr(cli, "probe", fake_probe)
+
+    assert cli.main(["BV1xx411c7mD", "--cookies-from-browser", "edge", "--dry-run"]) == 0
+    assert seen["cookies_from_browser"] == "edge"
 
 
 def test_json_success(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
@@ -108,7 +138,7 @@ def test_pretty_failure_names_the_code() -> None:
 
     out = stream.getvalue()
     assert "(auth-required)" in out
-    assert "大会员" in out
+    assert "cookies" in out
 
 
 def test_default_help_hides_advanced_options(capsys) -> None:
