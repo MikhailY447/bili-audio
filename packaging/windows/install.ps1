@@ -19,21 +19,48 @@ if (-not $wheel) {
 }
 Write-Host "  ① 安装包: $($wheel.Name)"
 
-# 2. 检查 Python
-$python = Get-Command python -ErrorAction SilentlyContinue
-if (-not $python) {
-    Write-Host "  [失败] 没有找到 Python。" -ForegroundColor Red
-    Write-Host "         请先安装 Python 3.10 或更高版本："
-    Write-Host "         https://www.python.org/downloads/windows/"
-    Write-Host "         安装时务必勾选 Add python.exe to PATH，装完再运行本程序。"
+# 2. 检查 Python：优先 python，其次 py -3；必须是 3.10 以上，且能真正运行
+$pythonExe = $null
+foreach ($cand in @(
+    @{ name = 'python'; prefix = @() },
+    @{ name = 'py'; prefix = @('-3') }
+)) {
+    $cmd = Get-Command $cand.name -ErrorAction SilentlyContinue
+    if (-not $cmd) { continue }
+    & $cmd.Source @($cand.prefix) -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 2)" 2>$null
+    if ($LASTEXITCODE -ne 0) { continue }
+    $found = (& $cmd.Source @($cand.prefix) -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
+    if ($found -and (Test-Path -LiteralPath $found.Trim())) {
+        $pythonExe = $found.Trim()
+        break
+    }
+}
+if (-not $pythonExe) {
+    Write-Host "  [失败] 没有找到可用的 Python 3.10 或更高版本。" -ForegroundColor Red
+    Write-Host "         请先安装 Python：https://www.python.org/downloads/windows/"
+    Write-Host "         安装时请勾选：Add python.exe to PATH，并且不要取消 pip。"
+    Write-Host "         装完后重新运行这个安装包。"
     Read-Host "  按回车退出"
     exit 1
 }
-Write-Host "  ② Python: $($python.Source)"
+Write-Host "  ② Python: $pythonExe"
 
-# 3. 安装 bili-audio
+# 3. 安装 bili-audio（没有 pip 就先用 ensurepip 试着装）
 Write-Host "  ③ 正在安装，请稍等…"
-& $python.Source -m pip install --user --upgrade --disable-pip-version-check --quiet $wheel.FullName
+& $pythonExe -m pip --version 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "     这个 Python 没有 pip，正在初始化…"
+    & $pythonExe -m ensurepip --upgrade 2>&1 | Out-Null
+    & $pythonExe -m pip --version 2>$null | Out-Null
+}
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  [失败] 这个 Python 没有 pip，也没能自动装好。" -ForegroundColor Red
+    Write-Host "         请重新运行 python.org 的安装包，选 Modify 或 Repair，把 pip 勾上；"
+    Write-Host "         或者手动运行：`"$pythonExe`" -m ensurepip --upgrade"
+    Read-Host "  按回车退出"
+    exit 1
+}
+& $pythonExe -m pip install --user --upgrade --disable-pip-version-check --quiet $wheel.FullName
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  [失败] pip 安装失败，请把上面的红色信息发给作者。" -ForegroundColor Red
     Read-Host "  按回车退出"
@@ -47,10 +74,10 @@ Copy-Item (Join-Path $here 'icon.ico') (Join-Path $tool 'icon.ico') -Force
 
 # 5. 启动方式：优先用 pythonw 打开窗口（任务栏显示自己的图标，不闪黑框）。
 #    没有 tkinter 的 Python 退回命令行窗口，至少还能用。
-$pythonw = Join-Path (Split-Path $python.Source) 'pythonw.exe'
+$pythonw = Join-Path (Split-Path $pythonExe) 'pythonw.exe'
 $tk = $false
 try {
-    & $python.Source -c "import tkinter" 2>$null
+    & $pythonExe -c "import tkinter" 2>$null
     $tk = ($LASTEXITCODE -eq 0)
 } catch {
     $tk = $false
@@ -80,7 +107,7 @@ if ($tk -and (Test-Path $pythonw)) {
         'echo.',
         'echo   正在下载到桌面「B站音频、视频」文件夹...',
         'echo.',
-        'python -m bili_audio "%URL%" -o "%OUT%" -f mp3',
+        ('"' + $pythonExe + '" -m bili_audio "%URL%" -o "%OUT%" -f mp3'),
         'if errorlevel 1 (',
         '  echo.',
         '  echo   [失败] 看上面的提示',

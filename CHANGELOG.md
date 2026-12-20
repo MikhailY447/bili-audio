@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
+### Fixed
+
+- Windows 安装器遇到“没有 pip”（`No module named pip`）不再直接失败：先自动运行
+  `python -m ensurepip --upgrade`，仍不行再提示怎么用 python.org 安装包修好。
+- 安装器额外支持 `py -3` 启动的 Python（安装时没勾 Add to PATH 也能装），
+  并且用 Python 的真实路径来生成快捷方式。
+
 ## [0.8.1] - 2026-12-20
 
 ### Added
