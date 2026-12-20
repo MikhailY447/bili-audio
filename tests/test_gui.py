@@ -6,6 +6,8 @@ desktop, and CI runs headless most of the time.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 pytest.importorskip("tkinter")
@@ -98,7 +100,8 @@ def test_video_format_switches_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     app = gui.App(root)
     assert "mp4" in app.format.cget("values")
     assert app.out_dir == gui.DEFAULT_OUT
-    assert app.folder.cget("text") == "桌面\\B站音频、视频"
+    sep = "\\" if sys.platform == "win32" else "/"
+    assert app.folder.cget("text") == f"桌面{sep}B站音频、视频"
     assert gui.DEFAULT_OUT.name == "B站音频、视频"
 
     app.format.set("mp4")

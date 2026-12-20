@@ -14,9 +14,18 @@
 
 > 需要电脑上已有 Python 3.10 及以上。没有的话，安装程序会给你下载地址。
 
+## 安装（macOS）
+
+1. 在 [Releases](https://github.com/MikhailY447/bili-audio/releases) 页面下载最新的 `bili-audio-macos.zip`，解压；
+2. 双击里面的 **安装.command**（如果提示无法打开，右键 → 打开）；
+3. 装完后桌面会出现 **「B站视频、音频提取.command」**，双击即可打开窗口。
+
+> macOS 需要 Python 3.10 及以上，推荐装 python.org 的版本（自带 tkinter）。
+> 安装脚本会建一个独立环境在 `~/.bili-audio/venv`，不会改你的全局 Python。
+
 ## 怎么用
 
-1. 在 B 站打开视频，按 `Ctrl + L` 选中地址栏，再按 `Ctrl + C` 复制链接；
+1. 在 B 站打开视频，按 `Ctrl + L` 选中地址栏，再按 `Ctrl + C` 复制链接（macOS 是 `Command + L` / `Command + C`）；
 2. 双击桌面上的 **「B站视频、音频提取」**，会弹出这个小窗口（链接一般已经自动填好）：
 
    ![程序窗口](assets/window.png)
@@ -60,7 +69,7 @@ BV 号、av 号、完整链接都可以直接粘。要登录账号（高码率�
 命令行版本跑起来是这样：
 
 ```
-  bili-audio 0.8.0
+  bili-audio 0.8.1
 
   · 我剪了个指甲，我家猫以为我的爪子被咬掉了
   [█████████████░░░]  87%  1.8 MB/s  ETA 4s

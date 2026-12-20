@@ -48,6 +48,15 @@ jobs:
           cp dist/*.whl staging/
           cd staging && zip -q -r "$GITHUB_WORKSPACE/dist/bili-audio-windows-setup.zip" .
 
+      # macOS users get the wheel plus a double-clickable install command.
+      - name: Build the macOS setup
+        run: |
+          mkdir -p staging-mac
+          cp packaging/macos/* staging-mac/
+          cp dist/*.whl staging-mac/
+          chmod +x staging-mac/安装.command
+          cd staging-mac && zip -q -r "$GITHUB_WORKSPACE/dist/bili-audio-macos.zip" .
+
       # A tag push has no Release yet, so create one from the tag.
       - name: Ensure the release exists
         if: github.event_name == 'push'

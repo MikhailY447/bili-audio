@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+### Added
+
+- macOS 支持：新增 `bili-audio-macos.zip`（wheel + `安装.command`），安装脚本建独立虚拟环境
+  `~/.bili-audio/venv` 并在桌面创建「B站视频、音频提取.command」启动器；CI 增加 `macos-latest`。
+- 窗口「打开文件 / 打开文件夹」改为按系统调用（Windows `os.startfile`、macOS `open`、Linux `xdg-open`）。
+- 窗口字体按平台选择（Windows 雅黑 / macOS 苹方 / Linux Noto 等），设置文件也按系统放规范目录。
+
+### Changed
+
+- 非 Windows 上保存位置显示成「桌面/B站音频、视频」。
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

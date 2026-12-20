@@ -18,10 +18,12 @@ import os
 import pathlib
 import queue
 import re
+import subprocess
 import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
+from tkinter import font as tkfont
 
 from .core import Extraction, extract
 from .errors import ExtractError
@@ -48,12 +50,13 @@ TROUGH = "#FFEDF2"
 OK = "#1A9E5F"
 ERROR = "#D9385B"
 
-FONT_TITLE = ("Microsoft YaHei UI", 17, "bold")
-FONT_SUB = ("Microsoft YaHei UI", 10)
-FONT_LABEL = ("Microsoft YaHei UI", 10)
-FONT_BOLD = ("Microsoft YaHei UI", 10, "bold")
-FONT_INPUT = ("Microsoft YaHei UI", 11)
-FONT_BUTTON = ("Microsoft YaHei UI", 11, "bold")
+FONT_FAMILY = "Microsoft YaHei UI"
+FONT_TITLE = (FONT_FAMILY, 17, "bold")
+FONT_SUB = (FONT_FAMILY, 10)
+FONT_LABEL = (FONT_FAMILY, 10)
+FONT_BOLD = (FONT_FAMILY, 10, "bold")
+FONT_INPUT = (FONT_FAMILY, 11)
+FONT_BUTTON = (FONT_FAMILY, 11, "bold")
 
 ACCOUNTS = ["不登录", "Edge", "Chrome", "Firefox", "cookies.txt"]
 
@@ -102,8 +105,14 @@ def _ellipsis(text: str, limit: int) -> str:
 
 
 def _settings_path() -> pathlib.Path:
-    base = os.environ.get("APPDATA") or str(pathlib.Path.home())
-    return pathlib.Path(base) / "bili-audio" / "settings.json"
+    if os.name == "nt":
+        base = pathlib.Path(os.environ.get("APPDATA") or pathlib.Path.home())
+        return base / "bili-audio" / "settings.json"
+    if sys.platform == "darwin":
+        return (
+            pathlib.Path.home() / "Library" / "Application Support" / "bili-audio" / "settings.json"
+        )
+    return pathlib.Path.home() / ".config" / "bili-audio" / "settings.json"
 
 
 def _read_settings() -> dict:
@@ -123,6 +132,42 @@ def _write_settings(data: dict) -> None:
 def _asset(name: str) -> pathlib.Path | None:
     path = pathlib.Path(__file__).with_name("assets") / name
     return path if path.exists() else None
+
+
+def _open_path(target: pathlib.Path) -> None:
+    """Open a file or folder with the platform's file manager."""
+    if os.name == "nt":
+        os.startfile(str(target))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(target)])
+    else:
+        subprocess.Popen(["xdg-open", str(target)])
+
+
+def _apply_font_family(root: tk.Tk) -> None:
+    """Pick a CJK font the running system actually has."""
+    global FONT_FAMILY, FONT_TITLE, FONT_SUB, FONT_LABEL, FONT_BOLD, FONT_INPUT, FONT_BUTTON
+    if os.name == "nt":
+        candidates = ("Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Segoe UI")
+    elif sys.platform == "darwin":
+        candidates = ("PingFang SC", "Hiragino Sans GB", "STHeiti", "Helvetica Neue", "Arial")
+    else:
+        candidates = ("Noto Sans CJK SC", "WenQuanYi Micro Hei", "Noto Sans", "DejaVu Sans")
+    try:
+        available = set(tkfont.families(root))
+    except tk.TclError:
+        available = set()
+    family = next((name for name in candidates if name in available), None)
+    if family is None:
+        with contextlib.suppress(tk.TclError):
+            family = tkfont.nametofont("TkDefaultFont").actual("family")
+    FONT_FAMILY = family or candidates[-1]
+    FONT_TITLE = (FONT_FAMILY, 17, "bold")
+    FONT_SUB = (FONT_FAMILY, 10)
+    FONT_LABEL = (FONT_FAMILY, 10)
+    FONT_BOLD = (FONT_FAMILY, 10, "bold")
+    FONT_INPUT = (FONT_FAMILY, 11)
+    FONT_BUTTON = (FONT_FAMILY, 11, "bold")
 
 
 def _prepare_process() -> None:
@@ -152,6 +197,7 @@ class App:
         root.title(TITLE)
         root.configure(bg=BG)
         self._set_icon(root)
+        _apply_font_family(root)
         self._build()
         self._prefill()
         root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -366,8 +412,9 @@ class App:
         return "break"
 
     def _refresh_folder(self) -> None:
+        desktop = "桌面\\B站音频、视频" if os.name == "nt" else "桌面/B站音频、视频"
         shown = (
-            "桌面\\B站音频、视频"
+            desktop
             if self.out_dir == DEFAULT_OUT
             else _ellipsis(str(self.out_dir), 46)
         )
@@ -415,14 +462,14 @@ class App:
 
     def _open_file(self) -> None:
         if self.result and self.result.file.exists():
-            os.startfile(str(self.result.file))
+            _open_path(self.result.file)
         else:
             self._say("文件不见了，可能被移动或删除。", MUTED)
 
     def _open_folder(self) -> None:
         target = self.result.file.parent if self.result else self.out_dir
         if target.exists():
-            os.startfile(str(target))
+            _open_path(target)
         else:
             self._say("文件夹还不存在，下载一个文件之后就有啦。", MUTED)
 

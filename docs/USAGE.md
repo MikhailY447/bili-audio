@@ -17,6 +17,19 @@ README 只放最常用的几条，这里放全部。
 
 窗口只暴露这几个最常用的东西，其余能力都在命令行里。
 
+## macOS
+
+Releases 里的 `bili-audio-macos.zip` 解压后双击 `安装.command`；它会在
+`~/.bili-audio/venv` 建独立环境并装好程序，桌面出现「B站视频、音频提取.command」。
+
+命令行可以用这个环境：
+
+```bash
+~/.bili-audio/venv/bin/python -m bili_audio BV1nrCizAE1Z
+```
+
+macOS 需要 Python 3.10+（推荐 python.org 的安装包，自带 tkinter）；窗口字体用系统的苹方。
+
 ## 全部参数
 
 | 参数 | 说明 |
@@ -115,5 +128,5 @@ bili-audio BV1nrCizAE1Z --naming "%(uploader)s/%(upload_date)s %(title)s [%(id)s
 - **大会员 / 付费内容**：登录自己的账号后可以下载本来就能看的内容，不提供任何绕过付费的能力。
 - **地区限制**：和网页端一样受限，不处理代理。
 - **其他站点**：技术上能用（yt-dlp 支持），但只保证 B 站，不在承诺范围。
-- **平台**：作者只在 Windows + Python 3.15 实测；macOS / Linux 由 CI（Ubuntu）覆盖。
+- **平台**：作者在 Windows + Python 3.15 实测；Linux 由 CI 覆盖；macOS 有 CI 和安装脚本，但没在真机上逐项走查窗口。
 - **接口会变**：B 站改接口后升级即可：`pip install -U bili-audio`。
