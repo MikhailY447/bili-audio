@@ -155,6 +155,47 @@ def test_probe_accepts_cookies_from_browser(fake) -> None:
     assert fake.last_options["cookiesfrombrowser"] == ("chrome",)
 
 
+def test_list_entries_returns_a_single_video_as_one_row(fake) -> None:
+    entries = core.list_entries("BV1xx411c7mD")
+
+    assert len(entries) == 1
+    assert entries[0] == core.Entry(
+        url="https://www.bilibili.com/video/BV1xx411c7mD",
+        title="测试视频",
+        duration=61.5,
+        id="BV1xx411c7mD",
+        uploader="UP主",
+    )
+    assert fake.last_options["noplaylist"] is False
+
+
+def test_list_entries_expands_playlist_parts(fake) -> None:
+    fake.plan = {
+        "_type": "playlist",
+        "entries": [
+            {
+                "webpage_url": "https://www.bilibili.com/video/BV1xx411c7mD?p=1",
+                "title": "第一 P",
+                "duration": 10.0,
+                "id": "BV1xx411c7mD_p1",
+            },
+            {
+                "url": "https://www.bilibili.com/video/BV1xx411c7mD?p=2",
+                "title": "第二 P",
+                "duration": 20.0,
+            },
+            None,
+        ],
+    }
+
+    entries = core.list_entries("https://www.bilibili.com/video/BV1xx411c7mD")
+
+    assert [(entry.url, entry.title, entry.duration) for entry in entries] == [
+        ("https://www.bilibili.com/video/BV1xx411c7mD?p=1", "第一 P", 10.0),
+        ("https://www.bilibili.com/video/BV1xx411c7mD?p=2", "第二 P", 20.0),
+    ]
+
+
 def test_hook_is_wired_into_yt_dlp_options(
     fake, tmp_path: pathlib.Path
 ) -> None:

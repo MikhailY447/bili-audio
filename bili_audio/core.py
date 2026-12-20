@@ -93,6 +93,17 @@ class Extraction:
         return self.file.stat().st_size
 
 
+@dataclasses.dataclass(frozen=True)
+class Entry:
+    """One selectable video inside a link (a single video, a part, an episode)."""
+
+    url: str
+    title: str
+    duration: float | None = None
+    id: str | None = None
+    uploader: str | None = None
+
+
 def parse_rate(value: str | int) -> int:
     """Turn ``"2M"`` / ``"500k"`` / ``2000000`` into bytes per second."""
     if isinstance(value, int):
@@ -257,6 +268,66 @@ def probe(
         "webpage_url": info.get("webpage_url"),
         "is_playlist": info.get("_type") == "playlist",
     }
+
+
+def list_entries(
+    url: str,
+    *,
+    cookies: str | None = None,
+    cookies_from_browser: str | tuple[str, ...] | None = None,
+) -> list[Entry]:
+    """Read the videos behind a link without downloading anything.
+
+    A single video returns one entry; a multi-part video, playlist or
+    collection returns every part with its title and duration.
+    """
+    url = normalize_url(url)
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "noplaylist": False,
+        "socket_timeout": 30,
+        "http_headers": {"Referer": "https://www.bilibili.com/"},
+    }
+    browser = parse_browser(cookies_from_browser)
+    if browser:
+        options["cookiesfrombrowser"] = browser
+    elif cookies:
+        options["cookiefile"] = cookies
+    try:
+        with _open(options) as ydl:
+            info = _info_of(ydl.extract_info(url, download=False))
+    except ExtractError:
+        raise
+    except yt_dlp.utils.YoutubeDLError as exc:
+        raise classify(exc) from exc
+
+    if info.get("_type") == "playlist":
+        entries: list[Entry] = []
+        for index, item in enumerate(info.get("entries") or [], 1):
+            if not isinstance(item, dict):
+                continue
+            target = item.get("webpage_url") or item.get("url") or url
+            entries.append(
+                Entry(
+                    url=str(target),
+                    title=str(item.get("title") or f"第 {index} 个"),
+                    duration=item.get("duration"),
+                    id=item.get("id"),
+                    uploader=item.get("uploader") or item.get("channel"),
+                )
+            )
+        return entries
+    return [
+        Entry(
+            url=str(info.get("webpage_url") or url),
+            title=str(info.get("title") or "(无标题)"),
+            duration=info.get("duration"),
+            id=info.get("id"),
+            uploader=info.get("uploader") or info.get("channel"),
+        )
+    ]
 
 
 def extract(

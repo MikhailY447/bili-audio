@@ -1,7 +1,6 @@
-"""Tests for the window module that do not need a display.
+"""Tests for the window module.
 
-Only pure helpers are covered here: constructing a ``tk.Tk()`` requires a
-desktop, and CI runs headless most of the time.
+Each test needs a Tk display; on a machine without one they are skipped.
 """
 
 from __future__ import annotations
@@ -50,54 +49,212 @@ def test_ellipsis_keeps_short_text() -> None:
     assert gui._ellipsis("一" * 20, 10) == "一" * 9 + "…"
 
 
-def test_window_download_flow(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    """Drive the real window once: click, thread, queue, result row."""
+def _pump(root, condition, rounds: int = 400) -> bool:
+    for _ in range(rounds):
+        root.update()
+        if condition():
+            return True
+        root.after(5)
+        root.update()
+    return condition()
+
+
+def _new_app():
     tkinter = pytest.importorskip("tkinter")
     try:
         root = tkinter.Tk()
     except tkinter.TclError:
         pytest.skip("no display available")
+    return root, gui.App(root)
 
-    produced = tmp_path / "我剪了个指甲 [BV1saCezhEDj].mp3"
+
+def test_parse_then_download_single(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    produced = tmp_path / "测试视频 [BV1saCezhEDj].mp3"
     produced.write_bytes(b"x" * 2048)
     seen: dict = {}
+
+    def fake_list_entries(url, **kwargs):
+        return [gui.Entry(url="BV1saCezhEDj", title="测试视频", duration=70.0)]
 
     def fake_extract(url, out, fmt, **kwargs):
         seen.update(url=url, out=out, fmt=fmt)
         kwargs["hook"]({"status": "downloading", "total_bytes": 100, "downloaded_bytes": 50})
-        return gui.Extraction(file=produced, title="t", duration=70.0)
+        return gui.Extraction(file=produced, title="测试视频", duration=70.0)
 
+    monkeypatch.setattr(gui, "list_entries", fake_list_entries)
     monkeypatch.setattr(gui, "extract", fake_extract)
 
-    app = gui.App(root)
+    root, app = _new_app()
     app.out_dir = tmp_path
-    app.format.set("mp3")
     app.entry.delete("1.0", "end")
     app.entry.insert("1.0", "BV1saCezhEDj")
+
+    app.parse()
+    assert _pump(root, lambda: not app.parsing)
+    assert len(app.entries) == 1
+    assert app.checked == {0}
+    assert app.count.cget("text") == "已选 1 / 1"
+
     app.start()
-    for _ in range(200):
-        root.update()
-        if not app.running:
-            break
-        root.after(10)
-        root.update()
+    assert _pump(root, lambda: not app.running)
     root.update()
 
-    assert app.running is False
     assert seen == {"url": "BV1saCezhEDj", "out": tmp_path, "fmt": "mp3"}
     assert "完成" in app.status.cget("text")
+    assert app.tree.item("0", "values")[3] == "完成"
     assert app.open_folder.winfo_manager() == "pack"
     root.destroy()
 
 
-def test_video_format_switches_hint(monkeypatch: pytest.MonkeyPatch) -> None:
-    tkinter = pytest.importorskip("tkinter")
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display available")
+def test_parse_several_items_starts_unchecked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    def fake_list_entries(url, **kwargs):
+        return [
+            gui.Entry(url="BV1saCezhEDj", title="第一个视频", duration=10.0),
+            gui.Entry(url="BV1xx411c7mD", title="第二个视频", duration=20.0),
+        ]
 
-    app = gui.App(root)
+    monkeypatch.setattr(gui, "list_entries", fake_list_entries)
+    root, app = _new_app()
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj")
+
+    app.parse()
+    assert _pump(root, lambda: not app.parsing)
+    root.update()
+
+    assert len(app.entries) == 2
+    assert app.checked == set()
+    assert app.count.cget("text") == "已选 0 / 2"
+    assert str(app.action.cget("state")) == "disabled"
+
+    app._select("all")
+    assert app.checked == {0, 1}
+    app._select("invert")
+    assert app.checked == set()
+    app._select("all")
+    app._select("none")
+    assert app.checked == set()
+
+    app._toggle(0)
+    assert app.checked == {0}
+
+    app.search_var.set("第二个")
+    root.update()
+    assert app.tree.get_children() == ("1",)
+    app._select("all")
+    assert app.checked == {0, 1}
+    root.destroy()
+
+
+def test_parse_error_shows_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_list_entries(url, **kwargs):
+        raise gui.ExtractError("unavailable", "boom")
+
+    monkeypatch.setattr(gui, "list_entries", fake_list_entries)
+    root, app = _new_app()
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj")
+
+    app.parse()
+    assert _pump(root, lambda: not app.parsing)
+    root.update()
+
+    assert app.entries == []
+    assert "放不出来" in app.status.cget("text")
+    assert str(app.parse_button.cget("state")) == "normal"
+    root.destroy()
+
+
+def test_queue_downloads_selected_items(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    calls: list[str] = []
+    files: dict[str, object] = {}
+
+    def fake_list_entries(url, **kwargs):
+        return [
+            gui.Entry(url="BV1saCezhEDj", title="第一个", duration=5.0),
+            gui.Entry(url="BV1xx411c7mD", title="第二个", duration=6.0),
+        ]
+
+    def fake_extract(url, out, fmt, **kwargs):
+        calls.append(url)
+        produced = tmp_path / f"{len(calls)}.mp3"
+        produced.write_bytes(b"x" * 10)
+        files[url] = produced
+        return gui.Extraction(file=produced, title="t", duration=5.0)
+
+    monkeypatch.setattr(gui, "list_entries", fake_list_entries)
+    monkeypatch.setattr(gui, "extract", fake_extract)
+
+    root, app = _new_app()
+    app.out_dir = tmp_path
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj\nBV1xx411c7mD")
+    app.parse()
+    assert _pump(root, lambda: not app.parsing)
+    app._select("all")
+
+    app.start()
+    assert _pump(root, lambda: not app.running)
+    root.update()
+
+    assert calls == ["BV1saCezhEDj", "BV1xx411c7mD"]
+    assert "全部完成 · 2 个" in app.status.cget("text")
+    assert app.tree.item("0", "values")[3] == "完成"
+    assert app.tree.item("1", "values")[3] == "完成"
+    root.destroy()
+
+
+def test_queue_keeps_going_after_one_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    calls: list[str] = []
+
+    def fake_list_entries(url, **kwargs):
+        return [
+            gui.Entry(url="BV1saCezhEDj", title="好视频", duration=5.0),
+            gui.Entry(url="BV1bad000001", title="坏视频", duration=6.0),
+        ]
+
+    produced = tmp_path / "good.mp3"
+    produced.write_bytes(b"x" * 10)
+
+    def fake_extract(url, out, fmt, **kwargs):
+        calls.append(url)
+        if "bad" in url:
+            raise gui.ExtractError("unavailable", "boom")
+        return gui.Extraction(file=produced, title="t", duration=5.0)
+
+    monkeypatch.setattr(gui, "list_entries", fake_list_entries)
+    monkeypatch.setattr(gui, "extract", fake_extract)
+
+    root, app = _new_app()
+    app.out_dir = tmp_path
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj\nBV1bad000001")
+    app.parse()
+    assert _pump(root, lambda: not app.parsing)
+    app._select("all")
+
+    app.start()
+    assert _pump(root, lambda: not app.running)
+    root.update()
+
+    assert calls == ["BV1saCezhEDj", "BV1bad000001"]
+    assert "完成 1 个 · 失败 1 个" in app.status.cget("text")
+    assert app.tree.item("0", "values")[3] == "完成"
+    assert app.tree.item("1", "values")[3] == "失败"
+    assert app.open_file.winfo_manager() == "pack"
+    root.destroy()
+
+
+def test_video_format_switches_hint() -> None:
+    root, app = _new_app()
     assert "mp4" in app.format.cget("values")
     assert app.out_dir == gui.DEFAULT_OUT
     sep = "\\" if sys.platform == "win32" else "/"
@@ -138,97 +295,8 @@ def test_window_icon_is_attached_on_windows() -> None:
     assert big and small
 
 
-def test_queue_downloads_several_links(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    tkinter = pytest.importorskip("tkinter")
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display available")
-
-    calls: list[str] = []
-    files = []
-    for index in range(2):
-        produced = tmp_path / f"file{index}.mp3"
-        produced.write_bytes(b"x" * 10)
-        files.append(produced)
-
-    def fake_extract(url: str, out, fmt: str, **kwargs: object):
-        calls.append(url)
-        return gui.Extraction(file=files[len(calls) - 1], title="t", duration=5.0)
-
-    monkeypatch.setattr(gui, "extract", fake_extract)
-
-    app = gui.App(root)
-    app.out_dir = tmp_path
-    app.entry.delete("1.0", "end")
-    app.entry.insert(
-        "1.0", "BV1saCezhEDj\nhttps://www.bilibili.com/video/BV1xx411c7mD"
-    )
-    app.start()
-    for _ in range(200):
-        root.update()
-        if not app.running:
-            break
-        root.after(10)
-        root.update()
-    root.update()
-
-    assert calls == ["BV1saCezhEDj", "https://www.bilibili.com/video/BV1xx411c7mD"]
-    assert "全部完成 · 2 个" in app.status.cget("text")
-    assert app.open_file.winfo_manager() == "pack"
-    root.destroy()
-
-
-def test_queue_keeps_going_after_one_failure(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    tkinter = pytest.importorskip("tkinter")
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display available")
-
-    calls: list[str] = []
-    produced = tmp_path / "good.mp3"
-    produced.write_bytes(b"x" * 10)
-
-    def fake_extract(url: str, out, fmt: str, **kwargs: object):
-        calls.append(url)
-        if "bad" in url:
-            raise gui.ExtractError("unavailable", "boom")
-        return gui.Extraction(file=produced, title="t", duration=5.0)
-
-    monkeypatch.setattr(gui, "extract", fake_extract)
-
-    app = gui.App(root)
-    app.out_dir = tmp_path
-    app.entry.delete("1.0", "end")
-    app.entry.insert("1.0", "BV1saCezhEDj\nBV1bad000001")
-    app.start()
-    for _ in range(200):
-        root.update()
-        if not app.running:
-            break
-        root.after(10)
-        root.update()
-    root.update()
-
-    assert len(calls) == 2
-    assert "完成 1 个 · 失败 1 个" in app.status.cget("text")
-    assert app.open_file.winfo_manager() == "pack"
-    root.destroy()
-
-
 def test_account_choices_map_to_cookie_options() -> None:
-    tkinter = pytest.importorskip("tkinter")
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display available")
-
-    app = gui.App(root)
+    root, app = _new_app()
     assert list(app.account.cget("values")) == [
         "不登录",
         "Edge",
