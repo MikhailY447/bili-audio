@@ -66,6 +66,69 @@ def test_cookies_from_browser_reaches_probe(monkeypatch: pytest.MonkeyPatch) -> 
     assert seen["cookies_from_browser"] == "edge"
 
 
+def test_two_links_are_downloaded_in_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+) -> None:
+    files = []
+    for index in range(2):
+        produced = tmp_path / f"file{index}.mp3"
+        produced.write_bytes(b"x")
+        files.append(produced)
+    calls: list[str] = []
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object) -> Extraction:
+        calls.append(url)
+        return Extraction(file=files[len(calls) - 1])
+
+    monkeypatch.setattr(cli, "extract", fake_extract)
+
+    assert cli.main(["BV1saCezhEDj", "BV1xx411c7mD", "-q"]) == 0
+    assert calls == ["BV1saCezhEDj", "BV1xx411c7mD"]
+    assert capsys.readouterr().out.splitlines() == [str(files[0]), str(files[1])]
+
+
+def test_batch_file_links_are_queued(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    links = tmp_path / "links.txt"
+    links.write_text(
+        "【标题】 https://www.bilibili.com/video/BV1saCezhEDj\nBV1xx411c7mD\n",
+        encoding="utf-8",
+    )
+    seen: list[str] = []
+    produced = tmp_path / "x.mp3"
+    produced.write_bytes(b"x")
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object) -> Extraction:
+        seen.append(url)
+        return Extraction(file=produced)
+
+    monkeypatch.setattr(cli, "extract", fake_extract)
+
+    assert cli.main(["--batch", str(links), "-q"]) == 0
+    assert seen == [
+        "https://www.bilibili.com/video/BV1saCezhEDj",
+        "BV1xx411c7mD",
+    ]
+
+
+def test_queue_keeps_going_after_a_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+) -> None:
+    produced = tmp_path / "ok.mp3"
+    produced.write_bytes(b"x")
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object) -> Extraction:
+        if "bad" in url:
+            raise cli.ExtractError("unavailable", "boom")
+        return Extraction(file=produced)
+
+    monkeypatch.setattr(cli, "extract", fake_extract)
+
+    assert cli.main(["BV1bad000001", "BV1saCezhEDj", "-q"]) == 3
+    assert str(produced) in capsys.readouterr().out
+
+
 def test_json_success(monkeypatch: pytest.MonkeyPatch, capsys, tmp_path: Path) -> None:
     file = tmp_path / "a.m4a"
     file.write_bytes(b"12345")

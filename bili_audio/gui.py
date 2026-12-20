@@ -17,7 +17,6 @@ import json
 import os
 import pathlib
 import queue
-import re
 import subprocess
 import sys
 import threading
@@ -25,7 +24,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
 
-from .core import Extraction, extract
+from .core import Extraction, extract, find_links
 from .errors import ExtractError
 from .style import human_bytes, human_duration, human_speed
 
@@ -60,11 +59,6 @@ FONT_BUTTON = (FONT_FAMILY, 11, "bold")
 
 ACCOUNTS = ["不登录", "Edge", "Chrome", "Firefox", "cookies.txt"]
 
-_URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-_ID_RE = re.compile(r"(?<![\w-])(BV[0-9A-Za-z]{10}|av\d+)(?![\w-])", re.IGNORECASE)
-# A pasted sentence has no spaces around punctuation: "看这个 https://…，笑死".
-_CJK_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
-
 # Same idea as the CLI hints, but written for someone looking at a window.
 HINTS = {
     "bad-format": "格式不支持，换一个格式再试。",
@@ -87,17 +81,8 @@ def pick_link(text: str) -> str:
     value = (text or "").strip()
     if not value or len(value) > 500:
         return ""
-    for match in _URL_RE.finditer(value):
-        url = match.group(0)
-        cut = _CJK_RE.search(url)
-        if cut:
-            url = url[: cut.start()]
-        url = url.rstrip("，。、）】,.!?;:)]}")
-        lowered = url.lower()
-        if "bilibili.com" in lowered or "b23.tv" in lowered:
-            return url
-    found = _ID_RE.search(value)
-    return found.group(1) if found else ""
+    links = find_links(value)
+    return links[0] if links else ""
 
 
 def _ellipsis(text: str, limit: int) -> str:
@@ -190,12 +175,17 @@ class App:
         self._indeterminate = False
         self._title: str | None = None
         self._fmt = "mp3"
+        self._total = 1
+        self._index = 0
+        self._ok = 0
+        self._failures: list[ExtractError] = []
         self._settings = _read_settings()
         self._cookies_file = self._settings.get("cookies") or None
         self._account_prev = "不登录"
 
         root.title(TITLE)
         root.configure(bg=BG)
+        root.resizable(True, True)
         self._set_icon(root)
         _apply_font_family(root)
         self._build()
@@ -239,23 +229,38 @@ class App:
         )
         self.hint.pack(anchor="w", pady=(4, 0))
 
-        tk.Label(wrap, text="视频链接", bg=BG, fg=INK, font=FONT_BOLD).pack(
-            anchor="w", pady=(22, 8)
+        label_row = tk.Frame(wrap, bg=BG)
+        label_row.pack(fill="x", pady=(22, 8))
+        tk.Label(label_row, text="视频链接", bg=BG, fg=INK, font=FONT_BOLD).pack(side="left")
+        self.count = tk.Label(
+            label_row, text="每行一个，可粘贴多个", bg=BG, fg=MUTED, font=FONT_LABEL
         )
-        self.entry = tk.Entry(
-            wrap,
+        self.count.pack(side="right")
+
+        box = tk.Frame(wrap, bg=BG)
+        box.pack(fill="both", expand=True)
+        box.columnconfigure(0, weight=1)
+        box.rowconfigure(0, weight=1)
+        self.entry = tk.Text(
+            box,
             font=FONT_INPUT,
             bg=PANEL,
             fg=INK,
             relief="flat",
+            height=3,
             highlightthickness=1,
             highlightbackground=LINE,
             highlightcolor=ACCENT,
             insertbackground=INK,
+            padx=10,
+            pady=8,
         )
-        self.entry.pack(fill="x", ipady=10, ipadx=12)
-        self.entry.bind("<Return>", lambda _event: self.start())
-        self.entry.bind("<Control-v>", lambda _event: self._paste())
+        self.entry.grid(row=0, column=0, sticky="nsew")
+        self.entry_scroll = ttk.Scrollbar(box, orient="vertical", command=self.entry.yview)
+        self.entry.configure(yscrollcommand=self._on_text_scroll)
+        self.entry.bind("<<Modified>>", self._on_input_changed)
+        for sequence in ("<Control-Return>", "<Command-Return>"):
+            self.entry.bind(sequence, lambda _event: (self.start(), "break")[1])
 
         options = tk.Frame(wrap, bg=BG)
         options.pack(fill="x", pady=(14, 0))
@@ -351,8 +356,6 @@ class App:
         self.open_file = self._flat_button(status_row, "打开文件", self._open_file)
         self.open_folder = self._flat_button(status_row, "打开文件夹", self._open_folder)
 
-        tk.Frame(wrap, bg=BG).pack(fill="both", expand=True)
-
     def _flat_button(self, parent: tk.Misc, text: str, command) -> tk.Button:
         return tk.Button(
             parent,
@@ -392,24 +395,31 @@ class App:
 
     def _prefill(self) -> None:
         try:
-            link = pick_link(self.root.clipboard_get())
+            links = find_links(self.root.clipboard_get())
         except Exception:
-            link = ""
-        if link:
-            self.entry.insert(0, link)
-            self.entry.icursor("end")
+            links = []
+        if links:
+            self.entry.insert("1.0", "\n".join(links))
+        self.entry.mark_set("insert", "end")
         self.entry.focus_set()
 
-    # -- small actions --------------------------------------------------
+    def _on_input_changed(self, _event=None) -> None:
+        if not self.entry.edit_modified():
+            return
+        self.entry.edit_modified(False)
+        links = find_links(self.entry.get("1.0", "end"))
+        self.count.configure(
+            text=f"已识别 {len(links)} 个链接" if links else "每行一个，可粘贴多个"
+        )
 
-    def _paste(self) -> str:
-        try:
-            text = self.root.clipboard_get()
-        except Exception:
-            return "break"
-        self.entry.delete(0, "end")
-        self.entry.insert(0, pick_link(text) or text.strip())
-        return "break"
+    def _on_text_scroll(self, first: str, last: str) -> None:
+        self.entry_scroll.set(first, last)
+        if float(first) <= 0.0 and float(last) >= 1.0:
+            self.entry_scroll.grid_remove()
+        else:
+            self.entry_scroll.grid(row=0, column=1, sticky="ns")
+
+    # -- small actions --------------------------------------------------
 
     def _refresh_folder(self) -> None:
         desktop = "桌面\\B站音频、视频" if os.name == "nt" else "桌面/B站音频、视频"
@@ -478,11 +488,19 @@ class App:
 
     # -- the download ---------------------------------------------------
 
+    def _with_prefix(self, text: str) -> str:
+        if self._total > 1:
+            return f"第 {self._index}/{self._total} 个 · {text}"
+        return text
+
     def start(self) -> None:
         if self.running:
             return
-        url = self.entry.get().strip()
-        if not url:
+        value = self.entry.get("1.0", "end").strip()
+        links = find_links(value)
+        if not links and value:
+            links = [value]
+        if not links:
             self._say("先把 B 站视频链接粘到上面。", ERROR)
             self.entry.focus_set()
             return
@@ -496,29 +514,37 @@ class App:
         self.running = True
         self._title = None
         self._fmt = self.format.get()
+        self._total = len(links)
+        self._index = 0
+        self._ok = 0
+        self._failures = []
         self.action.configure(state="disabled", text="正在下载…")
         self.open_file.pack_forget()
         self.open_folder.pack_forget()
         self.progress.configure(mode="indeterminate", value=0)
         self.progress.start(14)
         self._indeterminate = True
-        self._say("正在解析链接…")
+        self._say("正在准备队列…" if self._total > 1 else "正在解析链接…")
 
         extra = self._account_kwargs()
-        threading.Thread(target=self._work, args=(url, self._fmt, extra), daemon=True).start()
+        threading.Thread(target=self._work, args=(links, self._fmt, extra), daemon=True).start()
 
-    def _work(self, url: str, fmt: str, extra: dict) -> None:
-        def hook(info: dict) -> None:
-            self.events.put(("hook", info))
+    def _work(self, urls: list[str], fmt: str, extra: dict) -> None:
+        for index, url in enumerate(urls, 1):
+            self.events.put(("item", (index, url)))
 
-        try:
-            result = extract(url, self.out_dir, fmt, hook=hook, **extra)
-        except ExtractError as exc:
-            self.events.put(("failed", exc))
-        except Exception as exc:  # noqa: BLE001 - a window must not die on a surprise
-            self.events.put(("failed", ExtractError("unknown", str(exc))))
-        else:
-            self.events.put(("done", result))
+            def hook(info: dict) -> None:
+                self.events.put(("hook", info))
+
+            try:
+                result = extract(url, self.out_dir, fmt, hook=hook, **extra)
+            except ExtractError as exc:
+                self.events.put(("failed", (index, url, exc)))
+            except Exception as exc:  # noqa: BLE001 - a window must not die on a surprise
+                self.events.put(("failed", (index, url, ExtractError("unknown", str(exc)))))
+            else:
+                self.events.put(("done", (index, result)))
+        self.events.put(("finished", None))
 
     def _pump(self) -> None:
         try:
@@ -526,19 +552,32 @@ class App:
                 kind, payload = self.events.get_nowait()
                 if kind == "hook":
                     self._on_hook(payload)
+                elif kind == "item":
+                    self._on_item(*payload)
                 elif kind == "done":
-                    self._on_done(payload)
+                    self._on_done(*payload)
                 elif kind == "failed":
-                    self._on_failed(payload)
+                    self._on_failed(*payload)
+                elif kind == "finished":
+                    self._on_finished()
         except queue.Empty:
             pass
         self.root.after(80, self._pump)
+
+    def _on_item(self, index: int, url: str) -> None:
+        self._index = index
+        self._title = None
+        self._determinate()
+        self.progress.configure(mode="indeterminate", value=0)
+        self.progress.start(14)
+        self._indeterminate = True
+        self._say(self._with_prefix("正在解析链接…"))
 
     def _on_hook(self, info: dict) -> None:
         title = (info.get("info_dict") or {}).get("title") or info.get("title")
         if title and title != self._title:
             self._title = title
-            self._say(_ellipsis(title, 52), INK)
+            self._say(self._with_prefix(_ellipsis(title, 52)), INK)
 
         status = info.get("status")
 
@@ -546,7 +585,7 @@ class App:
             if status == "started":
                 self._finish_bar()
                 action = "合并音视频" if self._fmt == "mp4" else f"转成 {self._fmt}"
-                self._say(f"下载完成，正在{action}…")
+                self._say(self._with_prefix(f"下载完成，正在{action}…"))
             return
 
         if status == "downloading":
@@ -556,11 +595,13 @@ class App:
                 fraction = min(done / total, 1.0)
                 self._determinate()
                 self.progress["value"] = fraction * 100
-                self._say(f"{fraction * 100:.0f}%   {human_speed(info.get('speed'))}")
+                self._say(
+                    self._with_prefix(f"{fraction * 100:.0f}%   {human_speed(info.get('speed'))}")
+                )
             return
 
         if status == "finished":
-            self._say("下载完成，正在处理…")
+            self._say(self._with_prefix("下载完成，正在处理…"))
 
     def _determinate(self) -> None:
         if self._indeterminate:
@@ -572,32 +613,52 @@ class App:
         self._determinate()
         self.progress["value"] = 100
 
-    def _on_done(self, result: Extraction) -> None:
-        self.running = False
+    def _on_done(self, index: int, result: Extraction) -> None:
+        self._ok += 1
         self.result = result
         self._finish_bar()
-        self.action.configure(state="normal", text="下载")
-
-        if result.skipped:
-            self._say(f"已经下过了：{_ellipsis(result.file.name, 44)}", INK)
+        if self._total == 1:
+            self.action.configure(state="normal", text="下载")
+            if result.skipped:
+                self._say(f"已经下过了：{_ellipsis(result.file.name, 44)}", INK)
+            else:
+                size = human_bytes(result.size)
+                length = human_duration(result.duration)
+                self._say(
+                    f"完成 · {size} · {length} · {_ellipsis(result.file.name, 38)}", OK
+                )
+            self.open_folder.pack(side="right")
+            self.open_file.pack(side="right", padx=(0, 18))
         else:
-            size = human_bytes(result.size)
-            length = human_duration(result.duration)
-            self._say(
-                f"完成 · {size} · {length} · {_ellipsis(result.file.name, 38)}", OK
-            )
-        self.open_folder.pack(side="right")
-        self.open_file.pack(side="right", padx=(0, 18))
+            self._say(self._with_prefix("已保存"))
 
-    def _on_failed(self, exc: ExtractError) -> None:
-        self.running = False
+    def _on_failed(self, index: int, url: str, exc: ExtractError) -> None:
+        self._failures.append(exc)
         self._determinate()
         self.progress["value"] = 0
-        self.action.configure(state="normal", text="下载")
         hint = HINTS.get(exc.code, HINTS["unknown"])
         if exc.code == "unknown" and exc.args:
             hint = f"{hint}（{_ellipsis(str(exc.args[0]), 60)}）"
-        self._say(hint, ERROR)
+        if self._total == 1:
+            self.action.configure(state="normal", text="下载")
+            self._say(hint, ERROR)
+        else:
+            self._say(self._with_prefix(hint), ERROR)
+
+    def _on_finished(self) -> None:
+        self.running = False
+        self.action.configure(state="normal", text="下载")
+        if self._total == 1:
+            return
+        failed = len(self._failures)
+        if failed:
+            hint = HINTS.get(self._failures[-1].code, HINTS["unknown"])
+            self._say(f"完成 {self._ok} 个 · 失败 {failed} 个：{_ellipsis(hint, 16)}", ERROR)
+        else:
+            self._say(f"全部完成 · {self._ok} 个", OK)
+        if self.result is not None:
+            self.open_folder.pack(side="right")
+            self.open_file.pack(side="right", padx=(0, 18))
 
     def _on_close(self) -> None:
         if self.running:

@@ -30,6 +30,11 @@ _RATE_UNITS = {"": 1, "k": 1_000, "m": 1_000_000, "g": 1_000_000_000}
 _BV_RE = re.compile(r"^BV[0-9A-Za-z]{10}$", re.IGNORECASE)
 _AV_RE = re.compile(r"^av(\d+)$", re.IGNORECASE)
 _BARE_HOST_RE = re.compile(r"^(?:(?:www|m)\.)?(?:bilibili\.com|b23\.tv)/", re.IGNORECASE)
+_LINK_RE = re.compile(
+    r"(?P<url>https?://[^\s\"'<>\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+)"
+    r"|(?<![\w-])(?P<id>BV[0-9A-Za-z]{10}|av\d+)(?![\w-])",
+    re.IGNORECASE,
+)
 
 
 def normalize_url(value: str) -> str:
@@ -47,6 +52,31 @@ def normalize_url(value: str) -> str:
     if "://" not in text and _BARE_HOST_RE.match(text):
         return f"https://{text}"
     return text
+
+
+def find_links(text: str) -> list[str]:
+    """Every Bilibili URL / BV / av id inside ``text``, in order, deduplicated.
+
+    Accepts any mix: one per line, several in one line, or a share message
+    with a title in front. Non-Bilibili URLs are ignored.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def add(value: str) -> None:
+        if value and value not in seen:
+            seen.add(value)
+            found.append(value)
+
+    for match in _LINK_RE.finditer(text or ""):
+        if match.group("url"):
+            url = match.group("url").rstrip("，。、）】,.!?;:)]}")
+            lowered = url.lower()
+            if "bilibili.com" in lowered or "b23.tv" in lowered:
+                add(url)
+        else:
+            add(match.group("id"))
+    return found
 
 
 @dataclasses.dataclass(frozen=True)

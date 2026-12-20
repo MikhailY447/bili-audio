@@ -72,8 +72,8 @@ def test_window_download_flow(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None
     app = gui.App(root)
     app.out_dir = tmp_path
     app.format.set("mp3")
-    app.entry.delete(0, "end")
-    app.entry.insert(0, "BV1saCezhEDj")
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj")
     app.start()
     for _ in range(200):
         root.update()
@@ -136,6 +136,89 @@ def test_window_icon_is_attached_on_windows() -> None:
     root.destroy()
 
     assert big and small
+
+
+def test_queue_downloads_several_links(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    tkinter = pytest.importorskip("tkinter")
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display available")
+
+    calls: list[str] = []
+    files = []
+    for index in range(2):
+        produced = tmp_path / f"file{index}.mp3"
+        produced.write_bytes(b"x" * 10)
+        files.append(produced)
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object):
+        calls.append(url)
+        return gui.Extraction(file=files[len(calls) - 1], title="t", duration=5.0)
+
+    monkeypatch.setattr(gui, "extract", fake_extract)
+
+    app = gui.App(root)
+    app.out_dir = tmp_path
+    app.entry.delete("1.0", "end")
+    app.entry.insert(
+        "1.0", "BV1saCezhEDj\nhttps://www.bilibili.com/video/BV1xx411c7mD"
+    )
+    app.start()
+    for _ in range(200):
+        root.update()
+        if not app.running:
+            break
+        root.after(10)
+        root.update()
+    root.update()
+
+    assert calls == ["BV1saCezhEDj", "https://www.bilibili.com/video/BV1xx411c7mD"]
+    assert "全部完成 · 2 个" in app.status.cget("text")
+    assert app.open_file.winfo_manager() == "pack"
+    root.destroy()
+
+
+def test_queue_keeps_going_after_one_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    tkinter = pytest.importorskip("tkinter")
+    try:
+        root = tkinter.Tk()
+    except tkinter.TclError:
+        pytest.skip("no display available")
+
+    calls: list[str] = []
+    produced = tmp_path / "good.mp3"
+    produced.write_bytes(b"x" * 10)
+
+    def fake_extract(url: str, out, fmt: str, **kwargs: object):
+        calls.append(url)
+        if "bad" in url:
+            raise gui.ExtractError("unavailable", "boom")
+        return gui.Extraction(file=produced, title="t", duration=5.0)
+
+    monkeypatch.setattr(gui, "extract", fake_extract)
+
+    app = gui.App(root)
+    app.out_dir = tmp_path
+    app.entry.delete("1.0", "end")
+    app.entry.insert("1.0", "BV1saCezhEDj\nBV1bad000001")
+    app.start()
+    for _ in range(200):
+        root.update()
+        if not app.running:
+            break
+        root.after(10)
+        root.update()
+    root.update()
+
+    assert len(calls) == 2
+    assert "完成 1 个 · 失败 1 个" in app.status.cget("text")
+    assert app.open_file.winfo_manager() == "pack"
+    root.destroy()
 
 
 def test_account_choices_map_to_cookie_options() -> None:

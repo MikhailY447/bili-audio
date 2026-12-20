@@ -14,6 +14,9 @@ mp4. No login, no separate ffmpeg install.
 3. Press the blue **下载** button and wait 10–30 seconds; then click **打开文件夹**
    and the file is in the **B站音频、视频** folder on your desktop.
 
+The link box takes several links, one per line; they are downloaded in order.
+The window can be resized or maximised, and the box grows to show more lines.
+
 The window can change three things: **保存到** (folder), **格式** (mp3 / m4a for
 audio, mp4 for the whole video) and **账号** — your own logged-in Bilibili account
 (Edge / Chrome / Firefox, or a cookies.txt). Everything goes to **B站音频、视频**
@@ -42,6 +45,8 @@ bili-audio BV1saCezhEDj            # m4a by default, no re-encode
 bili-audio BV1saCezhEDj -f mp3     # transcode to mp3
 bili-audio BV1saCezhEDj -f mp4     # keep the whole video
 bili-audio BV1saCezhEDj -o ./music # output directory
+bili-audio BV1saCezhEDj BV1xx411c7mD  # queue several links
+bili-audio --batch links.txt          # read links from a file
 ```
 
 A BV id, an av number, or a full URL all work. For login-only content use

@@ -32,6 +32,9 @@
 
 3. 点「下载」。
 
+链接框里可以一次粘多个链接（**每行一个**），点「下载」会按顺序一个个处理；
+窗口可以放大 / 最大化，链接框会跟着变高显示更多行。
+
 窗口里还能改三件事：**保存到** 换个文件夹，**格式** 选 mp3 / m4a（只存声音）或 mp4（存整段视频），
 **账号** 用你自己已登录的 B 站账号（Edge / Chrome / Firefox，或 cookies.txt）。
 不管选哪种，默认都存到桌面「B站音频、视频」文件夹。
@@ -62,6 +65,8 @@ bili-audio BV1saCezhEDj           # 默认 m4a，保持原始音质不重编码
 bili-audio BV1saCezhEDj -f mp3    # 转成 mp3
 bili-audio BV1saCezhEDj -f mp4    # 整段视频存成 mp4
 bili-audio BV1saCezhEDj -o D:\音乐 # 指定保存目录
+bili-audio BV1saCezhEDj BV1xx411c7mD  # 多个一起排队下载
+bili-audio --batch 链接.txt           # 从文本文件读链接
 ```
 
 BV 号、av 号、完整链接都可以直接粘。要登录账号（高码率、大会员）：
@@ -70,7 +75,7 @@ BV 号、av 号、完整链接都可以直接粘。要登录账号（高码率�
 命令行版本跑起来是这样：
 
 ```
-  bili-audio 0.8.2
+  bili-audio 0.8.3
 
   · 我剪了个指甲，我家猫以为我的爪子被咬掉了
   [█████████████░░░]  87%  1.8 MB/s  ETA 4s

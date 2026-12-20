@@ -21,6 +21,25 @@ def test_normalize_url_accepts_what_people_paste() -> None:
     assert core.normalize_url(already) == already
 
 
+def test_find_links_reads_several_links_in_order_and_dedupes() -> None:
+    text = (
+        "【一】 https://www.bilibili.com/video/BV1saCezhEDj\n"
+        "BV1xx411c7mD 和 av170001\n"
+        "https://www.youtube.com/watch?v=abc\n"
+        "https://www.bilibili.com/video/BV1saCezhEDj"
+    )
+    assert core.find_links(text) == [
+        "https://www.bilibili.com/video/BV1saCezhEDj",
+        "BV1xx411c7mD",
+        "av170001",
+    ]
+
+
+def test_find_links_returns_nothing_for_plain_text() -> None:
+    assert core.find_links("今天天气不错") == []
+    assert core.find_links("") == []
+
+
 def test_extract_normalizes_bare_bv_before_calling_yt_dlp(
     fake, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:

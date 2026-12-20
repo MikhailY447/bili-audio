@@ -16,11 +16,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import sys
 from collections.abc import Sequence
 
 from . import __version__
-from .core import DEFAULT_NAMING, FORMATS, Extraction, extract, probe
+from .core import DEFAULT_NAMING, FORMATS, Extraction, extract, find_links, probe
 from .errors import ExtractError
 from .style import (
     Style,
@@ -183,6 +184,7 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
         "  bili-audio BV1saCezhEDj            默认 m4a，不重新编码\n"
         "  bili-audio BV1saCezhEDj -f mp3     转成 mp3\n"
         "  bili-audio BV1saCezhEDj -f mp4     存整段视频\n"
+        "  bili-audio BV1xx BV1yy             依次下载多个\n"
         "  bili-audio BV1saCezhEDj -o D:\\音乐  存到指定文件夹\n"
         "  bili-audio BV1saCezhEDj --dry-run  只看信息，不下载\n"
     )
@@ -206,7 +208,9 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
         version=f"%(prog)s {__version__}",
         help="显示版本号并退出。",
     )
-    parser.add_argument("url", nargs="?", help="视频链接、BV 号或 av 号。")
+    parser.add_argument(
+        "urls", nargs="*", metavar="url", help="视频链接、BV 号或 av 号，可给多个。"
+    )
 
     common = parser.add_argument_group("常用")
     common.add_argument("-o", "--out", default=".", help="输出目录，默认当前目录。")
@@ -248,6 +252,11 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
         help=extra("按 Windows 规则清理文件名（保留中文）。"),
     )
     advanced.add_argument(
+        "--batch",
+        metavar="文件",
+        help=extra("从文本文件读链接（每行一个或混在一行都行），按队列依次下载。"),
+    )
+    advanced.add_argument(
         "--json", action="store_true", help=extra("输出 JSON，方便脚本调用。")
     )
     advanced.add_argument(
@@ -263,6 +272,23 @@ def build_parser(show_all: bool = False) -> argparse.ArgumentParser:
     return parser
 
 
+def _collect_urls(args: argparse.Namespace) -> tuple[list[str], str | None]:
+    urls = list(args.urls)
+    if args.batch:
+        try:
+            text = pathlib.Path(args.batch).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            return [], f"读不了 {args.batch}：{exc}"
+        urls = find_links(text) + urls
+    unique: list[str] = []
+    seen: set[str] = set()
+    for url in urls:
+        if url not in seen:
+            seen.add(url)
+            unique.append(url)
+    return unique, None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -273,35 +299,64 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.no_color:
         os.environ["NO_COLOR"] = "1"
 
-    if not args.url:
+    urls, error = _collect_urls(args)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
+
+    if not urls:
+        if args.batch:
+            print(f"{args.batch} 里没有找到 B 站链接。", file=sys.stderr)
+            return 2
         Pretty(stream=sys.stdout).welcome()
         return 0
 
     if args.dry_run:
-        return _dry_run(args)
+        return _dry_run(args, urls)
 
     if args.json or args.quiet or not sys.stdout.isatty():
-        return _plain(args)
+        return _plain(args, urls)
 
-    ui = Pretty()
-    ui.header()
-    ui.parsing()
-    try:
-        result = _run(args, ui.hook)
-    except ExtractError as exc:
-        ui.failure(exc)
-        return EXIT_CODES.get(exc.code, 1)
-
-    if result.skipped:
-        ui.skipped(result)
-    else:
-        ui.saved(result)
-    return 0
+    return _pretty_queue(args, urls)
 
 
-def _run(args: argparse.Namespace, hook=None) -> Extraction:
+def _pretty_queue(args: argparse.Namespace, urls: list[str]) -> int:
+    header = Pretty()
+    header.header()
+    total = len(urls)
+    failed = 0
+    code = 0
+    for index, url in enumerate(urls, 1):
+        item = Pretty()
+        if total > 1:
+            label = item.style(f"第 {index}/{total} 个", "bold")
+            item.stream.write(f"\n  {label}  {url}\n")
+        item.parsing()
+        try:
+            result = _run(args, url, item.hook)
+        except ExtractError as exc:
+            item.failure(exc)
+            failed += 1
+            if not code:
+                code = EXIT_CODES.get(exc.code, 1)
+            continue
+        if result.skipped:
+            item.skipped(result)
+        else:
+            item.saved(result)
+    if total > 1:
+        summary = (
+            f"完成 {total - failed} 个，失败 {failed} 个"
+            if failed
+            else f"全部完成：{total} 个"
+        )
+        header.stream.write(f"\n  {summary}\n\n")
+    return code
+
+
+def _run(args: argparse.Namespace, url: str, hook=None) -> Extraction:
     return extract(
-        args.url,
+        url,
         args.out,
         args.format,
         cookies=args.cookies,
@@ -315,52 +370,72 @@ def _run(args: argparse.Namespace, hook=None) -> Extraction:
     )
 
 
-def _dry_run(args: argparse.Namespace) -> int:
-    try:
-        info = probe(
-            args.url, cookies=args.cookies, cookies_from_browser=args.cookies_from_browser
-        )
-    except ExtractError as exc:
-        return _fail(args, exc)
-    if args.json:
-        print(json.dumps(info, ensure_ascii=False, indent=2))
-        return 0
-
-    title = info.get("title") or "(无标题)"
-    bits = [human_duration(info.get("duration"))]
-    if info.get("uploader"):
-        bits.append(str(info["uploader"]))
-    print(f"{title}  ({' · '.join(bits)})")
-    return 0
-
-
-def _plain(args: argparse.Namespace) -> int:
-    try:
-        result = _run(args)
-    except ExtractError as exc:
-        return _fail(args, exc)
-    if args.json:
-        payload = {
-            "ok": True,
-            "file": str(result.file),
-            "bytes": result.size,
-            "skipped": result.skipped,
-            "title": result.title,
-            "duration": result.duration,
-        }
-        print(json.dumps(payload, ensure_ascii=False))
-    else:
-        print(result.file)
-    return 0
+def _dry_run(args: argparse.Namespace, urls: list[str]) -> int:
+    total = len(urls)
+    code = 0
+    for url in urls:
+        try:
+            info = probe(
+                url, cookies=args.cookies, cookies_from_browser=args.cookies_from_browser
+            )
+        except ExtractError as exc:
+            _fail(args, exc, url if total > 1 else None)
+            if not code:
+                code = EXIT_CODES.get(exc.code, 1)
+            continue
+        if args.json:
+            payload = dict(info)
+            if total > 1:
+                payload["url"] = url
+                print(json.dumps(payload, ensure_ascii=False))
+            else:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            continue
+        title = info.get("title") or "(无标题)"
+        bits = [human_duration(info.get("duration"))]
+        if info.get("uploader"):
+            bits.append(str(info["uploader"]))
+        print(f"{title}  ({' · '.join(bits)})")
+    return code
 
 
-def _fail(args: argparse.Namespace, exc: ExtractError) -> int:
+def _plain(args: argparse.Namespace, urls: list[str]) -> int:
+    total = len(urls)
+    code = 0
+    for url in urls:
+        try:
+            result = _run(args, url)
+        except ExtractError as exc:
+            _fail(args, exc, url if total > 1 else None)
+            if not code:
+                code = EXIT_CODES.get(exc.code, 1)
+            continue
+        if args.json:
+            payload = {
+                "ok": True,
+                "file": str(result.file),
+                "bytes": result.size,
+                "skipped": result.skipped,
+                "title": result.title,
+                "duration": result.duration,
+            }
+            if total > 1:
+                payload["url"] = url
+            print(json.dumps(payload, ensure_ascii=False))
+        else:
+            print(result.file)
+    return code
+
+
+def _fail(args: argparse.Namespace, exc: ExtractError, url: str | None = None) -> int:
     if args.json:
         payload = {
             "ok": False,
             "code": exc.code,
             "message": str(exc.args[0]) if exc.args else "",
         }
+        if url is not None:
+            payload["url"] = url
         print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
     else:
         Pretty().failure(exc)
