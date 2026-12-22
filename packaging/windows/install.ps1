@@ -9,15 +9,29 @@ Write-Host "  bili-audio 安装程序" -ForegroundColor Cyan
 Write-Host "  ────────────────────────────"
 Write-Host ""
 
-# 1. 找到同目录里的安装包
+# 1. 找到安装来源：同目录的 wheel（Releases 安装包），否则退回到源码目录
 $wheel = Get-ChildItem $here -Filter 'bili_audio-*.whl' -File | Select-Object -First 1
+$sourceRoot = $null
 if (-not $wheel) {
-    Write-Host "  [失败] 找不到 bili_audio-*.whl。" -ForegroundColor Red
-    Write-Host "         请把 zip 完整解压，再运行里面的「安装.bat」。"
+    $repoRoot = Split-Path -Parent (Split-Path -Parent $here)
+    if ((Test-Path -LiteralPath (Join-Path $repoRoot 'pyproject.toml')) -and
+        (Test-Path -LiteralPath (Join-Path $repoRoot 'bili_audio'))) {
+        $sourceRoot = $repoRoot
+    }
+}
+if (-not $wheel -and -not $sourceRoot) {
+    Write-Host "  [失败] 找不到安装文件。" -ForegroundColor Red
+    Write-Host "         如果是从 GitHub 首页「Code → Download ZIP」下载的源码包，"
+    Write-Host "         请到压缩包根目录双击「安装.bat」；或者到 Releases 页面"
+    Write-Host "         下载 bili-audio-windows-setup.zip，再运行里面的「安装.bat」。"
     Read-Host "  按回车退出"
     exit 1
 }
-Write-Host "  ① 安装包: $($wheel.Name)"
+if ($wheel) {
+    Write-Host "  ① 安装包: $($wheel.Name)"
+} else {
+    Write-Host "  ① 安装来源: 源代码（$sourceRoot）"
+}
 
 # 2. 检查 Python：优先 python，其次 py -3；必须是 3.10 以上，且能真正运行
 $pythonExe = $null
@@ -60,9 +74,14 @@ if ($LASTEXITCODE -ne 0) {
     Read-Host "  按回车退出"
     exit 1
 }
-& $pythonExe -m pip install --user --upgrade --disable-pip-version-check --quiet $wheel.FullName
+if ($wheel) {
+    & $pythonExe -m pip install --user --upgrade --disable-pip-version-check --quiet $wheel.FullName
+} else {
+    Write-Host "     从源码安装，需要联网下载构建工具，请稍等…"
+    & $pythonExe -m pip install --user --upgrade --disable-pip-version-check $sourceRoot
+}
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "  [失败] pip 安装失败，请把上面的红色信息发给作者。" -ForegroundColor Red
+    Write-Host "  [失败] 安装失败，请把上面的提示发给作者。" -ForegroundColor Red
     Read-Host "  按回车退出"
     exit 1
 }
@@ -144,6 +163,6 @@ $shortcut.Save()
 Write-Host ""
 Write-Host "  安装完成。" -ForegroundColor Green
 Write-Host "  桌面上多了一个「B站视频、音频提取」图标。"
-Write-Host "  用法：在 B 站复制视频链接，双击图标，链接会自动填好，点「下载」就行。"
+Write-Host "  用法：在 B 站复制视频链接，双击图标，点「解析」，勾选后点「下载选中」。"
 Write-Host ""
 Read-Host "  按回车关闭"

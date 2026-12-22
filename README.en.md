@@ -3,6 +3,14 @@
 Save the **audio** of a Bilibili video (mp3 / m4a), or the **whole video** as an
 mp4. No login, no separate ffmpeg install.
 
+## Install (Windows / macOS)
+
+Download the matching zip from [Releases](https://github.com/MikhailY447/bili-audio/releases):
+`bili-audio-windows-setup.zip` or `bili-audio-macos.zip`, unzip it and double-click
+`安装.bat` (Windows) / `安装.command` (macOS). Do not use the green **Code → Download ZIP**
+button — that is source code without the installer bundle. If you did download the source,
+run `安装.bat` in its root folder instead (it needs internet).
+
 ## How to use (three steps)
 
 1. Open the video on Bilibili, press `Ctrl + L` then `Ctrl + C` to copy the URL;
